@@ -36,18 +36,18 @@ void CGenAvgSpectrum::DoIt
 (	int iTilt, 
 	float fTiltAxis,
 	float fCentDF,     // in Angstrom
-	int iHandedness,   // 1 or -1
+	int iRot180,       // 1: no change, -1: 180 degree change
 	float* gfAvgSpect,
 	int iNthGpu
 )
 {	m_iTilt = iTilt;
 	m_fTiltAxis = fTiltAxis;
 	m_fCentDF = fCentDF;
-	m_iHandedness = iHandedness;
+	m_iRot180 = iRot180;
 	m_gfAvgSpect = gfAvgSpect;
 	m_iNthGpu = iNthGpu;
 	//-----------------
-	if(m_fCentDF < 0.001f) mDoNoScaling();
+	if(fabsf(m_fCentDF) < 0.001f) mDoNoScaling();
 	else mDoScaling();
 }
 
@@ -119,13 +119,30 @@ void CGenAvgSpectrum::mScaleTile(int iTile, float* gfScaled)
 	//---------------------------
 	CTsTiles* pTsTiles = CTsTiles::GetInstance(m_iNthGpu);
 	CTile* pTile = pTsTiles->GetTile(m_iTilt, iTile);
-	float fCentZ = pTile->GetCentZ();
+	float fTileZ = pTile->GetCentZ();
 	float fPixSize = pTile->GetPixSize();
-	//-------------------------------------
-	// This depends on defocus handedness
-	//-------------------------------------
-	float fTileDF = m_fCentDF + fCentZ * fPixSize * m_iHandedness;
-	float fScale = sqrtf(m_fCentDF / fTileDF);
+	//-------------------------------------------------
+	// 1) Alister Burt: Positive Defocus Handedness
+	//    As tilt increases, a particle with positive
+	//    x-coordinate moves closer to focus.
+	// 2) In CTiltInducedZ, I use z-axis points to the
+	//    detector. Therefore, positive tilt moves a
+	//    particle at positive x towards electron
+	//    source. fTileDF should increase. However,
+	//    the corresponding fTileZ is < 0. We should
+	//    use m_fCentDF - fTileZ * fPixSize.
+	// 3) This also means, the coordinate system with
+	//    z-axis pointing to detector has negative
+	//    defocus handedness.
+	// 4) m_iRot180 is then acutally not for the
+	//    handedness, but a measure of 180-degree
+	//    rotation of tilt axis. Hence, it is renamed
+	//    as m_iRot180.
+	//-------------------------------------------------
+	float fTileDF = m_fCentDF - fTileZ * fPixSize * m_iRot180;
+	//---------------------------
+	float fScale = 1.0f;
+	if(m_fCentDF != 0) fScale = sqrtf(fTileDF / m_fCentDF);
 	//---------------------------
 	int* piTileSize = pTile->GetSize();
 	int iTileSize = piTileSize[0] * piTileSize[1];

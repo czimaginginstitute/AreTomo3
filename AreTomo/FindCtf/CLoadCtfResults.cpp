@@ -103,7 +103,7 @@ bool CLoadCtfResults::mLoadFittings(const char* pcCtfFile)
 			pCtfResults->SetScore(iTilt, pfRes[j+4]);
 			pCtfResults->SetCtfRes(iTilt, pfRes[j+5]);
 		}
-		if(iDfHand == 0) pCtfResults->m_iDfHand = 1;
+		if(iDfHand == 0) pCtfResults->m_iDfHand = -1;
 		else pCtfResults->m_iDfHand = iDfHand;
 		m_bLoaded = true;
 		//pCtfResults->DisplayAll();

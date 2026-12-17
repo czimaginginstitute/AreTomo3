@@ -816,3 +816,23 @@ AreTomo3 2.3.7 [11-24-2026]
    3) Revised the measurement of pre-tilt offset. The previous version measures
       a fixed low-tilt images. This one chooses a subset based on the corrected
       low-tilt range, which changes iteration by iteration.
+
+AreTomo3 2.3.7 [12-17-2026]
+---------------------------
+1. Changes:
+   1) We are using a coordinate system with negative defocus handedness. Its
+      z-axis points to the image detector. Postive sample tilt moves a
+      particle with positive x coordinate away focus (more defocuse, i.e.
+      toward electron source). The corresponding equations are in AreTomo/
+      FindCtf/CGenAvgSpectrum::mScaleTile: fTileDF = m_fCentDF - fTiltZ
+      * fPixSize * m_iRot180 and CTiltInducedZ::DoIt: fDeltaZ = -fRotX
+      * m_fTanAlpha - fRotY * m_fTanBeta * m_fCosTilt. Together:
+      fTileDF = m_fCentDF + fRotX * m_fTanAlpha +.... As a result, fTileDF
+      increases as Alpha increases.
+   2) AreTomo/CTSMetrics sets DfHand -1.
+   3) DataUtil/CCtfResults.cpp sets DfHand -1.
+2. Bug Fixes:
+   1) AreTomo/FindCtf/CGenAvgSpectrum.cpp: fScale = sqrtf(fTileDF / m_fCentDF);
+      Higher defocus corresponds to fScale > 1.0 to be consistent with
+      GScaleSpect2D.cu implementation. 
+   

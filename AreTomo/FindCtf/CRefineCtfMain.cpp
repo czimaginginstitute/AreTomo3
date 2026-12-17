@@ -84,7 +84,7 @@ void CRefineCtfMain::mFindHandedness(void)
 	//-------------------------------------
 	// Try positive handedness.
 	//-------------------------------------
-	pCtfRes->m_iDfHand = 1;
+	pCtfRes->m_iRot180 = 1;
 	float afTiltRange[] = {-90.0f, 90.0f};
 	mGenAvgSpects(afTiltRange, 0.0f, 0.0f);
 	float fScore1 = mRefineCTF(0L);
@@ -92,13 +92,13 @@ void CRefineCtfMain::mFindHandedness(void)
 	//-------------------------------------
 	// Try negative handedness.
 	//-------------------------------------
-	pCtfRes->m_iDfHand = -1;
+	pCtfRes->m_iRot180 = -1;
 	mGenAvgSpects(afTiltRange, 0.0f, 0.0f);
 	float fScore2 = mRefineCTF(0L);
 	//pCtfRes->DisplayAll();
 	//-----------------
-	if(fScore1 > fScore2) pCtfRes->m_iDfHand = 1;
-	else pCtfRes->m_iDfHand = -1;
+	if(fScore1 > fScore2) pCtfRes->m_iRot180 = 1;
+	else pCtfRes->m_iRot180 = -1;
 }
 
 void CRefineCtfMain::mRefineOffset(float fStep, int iNumSteps, bool bBeta)

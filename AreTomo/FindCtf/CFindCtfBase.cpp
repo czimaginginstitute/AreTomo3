@@ -96,7 +96,7 @@ void CFindCtfBase::GenHalfSpectrum
 	//-----------------
 	genAvgSpect.SetTiltOffsets(fTiltOffset, fBetaOffset);
 	genAvgSpect.DoIt(iTilt, fTiltAxis, fInitDF, 
-	   pCtfResults->m_iDfHand,
+	   pCtfResults->m_iRot180,
 	   m_gfRawSpect, m_iNthGpu);
 	//-----------------
 	mRemoveBackground();

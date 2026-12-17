@@ -174,8 +174,15 @@ float CCorrImgCtf::mCalcDeltaZ(int iTile)
 }
 
 //--------------------------------------------------------------------
-// Defocus handedness has been determined and encoded into tilt axis.
-// No need to take it into accound again.
+// 1. Defocus handedness has been determined and encoded into tilt
+//    axis. No need to take it into accound again.
+// 2. The tile defocus must follow the same model used in CTF
+//    estimation (CGenAvgSpectrum::mScaleTile):
+//       fTileDF = fCentDF - fTileZ * m_iRot180
+//    where fTileZ is computed with the tilt axis before the 180
+//    degree rotation. Since CTiltInducedZ gives z(axis - 180) =
+//    -z(axis), using the final (rotated) tilt axis here reduces
+//    it to fTileDF = fCentDF - fDeltaZ in both cases.
 //--------------------------------------------------------------------
 void CCorrImgCtf::mCorrectCTF(int iTile)
 {
@@ -186,7 +193,7 @@ void CCorrImgCtf::mCorrectCTF(int iTile)
 	float fDfSigma = m_pImgCtfParam->GetDfSigma(!bAngstrom);
 	float fRatio = fDfSigma / fDfMean;
 	//-----------------
-	fDfMean = fDfMean + fDeltaZ; 
+	fDfMean = fDfMean - fDeltaZ;
 	fDfSigma = fDfMean * fRatio;
 	float fDfMin = fDfMean - fDfSigma;
 	float fDfMax = fDfMean + fDfSigma;

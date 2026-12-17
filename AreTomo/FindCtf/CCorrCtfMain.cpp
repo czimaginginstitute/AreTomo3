@@ -60,8 +60,18 @@ void CCorrCtfMain::mCorrTiltSeries(int iSeries)
 	MAM::CAlignParam* pAlignParam = 
 	   MAM::CAlignParam::GetInstance(m_iNthGpu);
 	float fTiltAxis = pAlignParam->GetTiltAxis(0);
-	float fAlpha0 = pAlignParam->m_fAlphaOffset;
-	float fBeta0 = pAlignParam->m_fBetaOffset;
+	//-----------------------------------------------
+	// Use the alpha and beta offsets with which the
+	// CTFs were estimated (CRefineCtfMain) so that
+	// the local defocus model is the same as the
+	// one in CGenAvgSpectrum. CAlignParam's alpha
+	// offset is 0 when -TiltCor is off and its beta
+	// offset is never set.
+	//-----------------------------------------------
+	MD::CCtfResults* pCtfResults =
+	   MD::CCtfResults::GetInstance(m_iNthGpu);
+	float fAlpha0 = pCtfResults->m_fAlphaOffset;
+	float fBeta0 = pCtfResults->m_fBetaOffset;
 	//-----------------
 	for(int i=0; i<pTiltSeries->m_aiStkSize[2]; i++)
 	{	float* pfImage = (float*)pTiltSeries->GetFrame(i);

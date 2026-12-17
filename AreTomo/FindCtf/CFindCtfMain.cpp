@@ -89,11 +89,27 @@ void CFindCtfMain::mInit(bool bRefine)
 	//-----------------
 	m_pFindCtf2D->Setup1(&aInitCTF);
 	if(bRefine) return;
+	//-----------------------------------------------
+	// 1) aInitCTF uses the binned pixel size of the
+	//    CTF tiles (CTsTiles::mCalcBinning) and is
+	//    used only for fitting.
+	// 2) CCtfResults must store the per-tilt CTF
+	//    parameters with the unbinned pixel size of
+	//    the tilt series since CCorrImgCtf uses them
+	//    to correct the full-size images. This is
+	//    consistent with CLoadCtfResults.
+	//-----------------------------------------------
+	MD::CTsPackage* pTsPkg = MD::CTsPackage::GetInstance(m_iNthGpu);
+	MD::CTiltSeries* pTiltSeries = pTsPkg->GetSeries(0);
+	CCtfTheory aRawCTF;
+	aRawCTF.Setup(pInput->m_iKv, pInput->m_fCs,
+	   pAtInput->m_fAmpContrast, pTiltSeries->m_fPixSize,
+	   100.0f, 0.0f);
 	//-----------------
 	MD::CCtfResults* pCtfResults = MD::CCtfResults::GetInstance(m_iNthGpu);
         int aiTileSize[] = {pAtInput->m_iCtfTileSize, pAtInput->m_iCtfTileSize};
         pCtfResults->Setup(m_iNumTilts, aiTileSize,
-           aInitCTF.GetParam(false));
+           aRawCTF.GetParam(false));
 }
 
 void CFindCtfMain::mGenAvgSpects
@@ -116,7 +132,8 @@ void CFindCtfMain::mGenAvgSpects
 		if(fTilt < afTiltRange[0]) continue;
 		if(fTilt > afTiltRange[1]) continue;
 		//-------------------	
-		m_pFindCtf2D->GenHalfSpectrum(i, fTiltOffset, fBetaOffset);
+		m_pFindCtf2D->GenHalfSpectrum(i, 
+		   fTiltOffset, fBetaOffset);
 		m_ppfHalfSpects[i] = m_pFindCtf2D->GetHalfSpect(!bRaw, bToHost);
 	}
 }

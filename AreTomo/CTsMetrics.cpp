@@ -5,8 +5,11 @@
 #include <string.h>
 #include <stdlib.h>
 #include <memory.h>
+#include <math.h>
 
 using namespace McAreTomo::AreTomo;
+
+static float s_fCtfResTiltRange = 21.0f; // degrees, see mGetCTF
 
 CTsMetrics* CTsMetrics::m_pInstances = 0L;
 int CTsMetrics::m_iNumGpus = 0;
@@ -141,14 +144,33 @@ void CTsMetrics::mGetTiltAxis(void)
 	m_fTiltAxis = pAlnParam->GetTiltAxis(0);
 }
 
+//--------------------------------------------------------------------
+// 1. Tilt angles in CCtfResults are raw (not corrected with alpha
+//    offset). The corrected tilt angle is raw tilt + alpha offset.
+// 2. Defocus, phase shift, and CTF score are taken from the image
+//    whose corrected tilt angle is closest to 0 degree.
+// 3. CTF resolution is the best (smallest) value among the images
+//    whose corrected tilt angles are within +/- s_fCtfResTiltRange.
+//--------------------------------------------------------------------
 void CTsMetrics::mGetCTF(void)
 {
 	MD::CCtfResults* pCtfRes = MD::CCtfResults::GetInstance(m_iNthGpu);
-	int iZeroTilt = pCtfRes->GetImgIdxFromTilt(0.0f);
+	float fAlpha0 = pCtfRes->m_fAlphaOffset;
+	int iZeroTilt = pCtfRes->GetImgIdxFromTilt(-fAlpha0);
 	m_fDfMean = pCtfRes->GetDfMean(iZeroTilt);
 	m_fExtPhase = pCtfRes->GetExtPhase(iZeroTilt);
 	m_fCtfScore = pCtfRes->GetScore(iZeroTilt);
 	m_fCtfRes = pCtfRes->GetCtfRes(iZeroTilt);
+	//-----------------
+	for(int i=0; i<pCtfRes->m_iNumImgs; i++)
+	{	float fTilt = pCtfRes->GetTilt(i) + fAlpha0;
+		if(fabsf(fTilt) > s_fCtfResTiltRange) continue;
+		//----------------
+		float fRes = pCtfRes->GetCtfRes(i);
+		if(fRes <= 0.0f) continue;
+		if(m_fCtfRes <= 0.0f || fRes < m_fCtfRes) m_fCtfRes = fRes;
+	}
+	//-----------------
 	m_iDfHand = pCtfRes->m_iDfHand;
 	m_fAlphaOffset = pCtfRes->m_fAlphaOffset;
 	m_fBetaOffset = pCtfRes->m_fBetaOffset;

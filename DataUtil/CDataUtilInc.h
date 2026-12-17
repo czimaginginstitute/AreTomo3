@@ -305,7 +305,8 @@ public:
 	//-----------------
 	int m_aiSpectSize[2];
 	int m_iNumImgs;
-	int m_iDfHand; // 1 or -1
+	int m_iDfHand; // CGenAvgSpectrum & CTiltInducedZ
+	int m_iRot180; // 1 no, -1 yes rotate tilt axis 180 degree
 	float m_fAlphaOffset;
 	float m_fBetaOffset;
 	int m_iNthGpu;
