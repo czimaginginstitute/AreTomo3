@@ -251,7 +251,8 @@ void CDetectBadShifts::mBinImages(void)
 			   m_aiBinSize[0] + m_aiMaskStart[0];
 			for(int x=0; x<m_aiMaskSize[0]; x++)
 			{	dSum += pfRow[x];
-				dSum2 += pfRow[x] * pfRow[x];
+				dSum2 += static_cast<double>(pfRow[x]) *
+				   static_cast<double>(pfRow[x]);
 			}
 		}
 		double dN = (double)m_aiMaskSize[0] * m_aiMaskSize[1];
