@@ -2,6 +2,7 @@
 #include <math.h>
 #include <memory.h>
 #include <stdio.h>
+#include <new>
 
 using namespace McAreTomo::MaUtil;
 
@@ -51,11 +52,17 @@ void CPowell::Setup(int iDim, int iIterations, float fTol)
 	this->Clean();
 	//------------
 	m_iDim = iDim;
-	m_pfInitPoint = new float[m_iDim];
-	m_pfBestPoint = new float[m_iDim];
-	m_pfPointMin = new float[m_iDim];
-	m_pfPointMax = new float[m_iDim];
-	m_pfVectors = new float[m_iDim * m_iDim];
+	m_pfInitPoint = new(std::nothrow) float[m_iDim];
+	m_pfBestPoint = new(std::nothrow) float[m_iDim];
+	m_pfPointMin = new(std::nothrow) float[m_iDim];
+	m_pfPointMax = new(std::nothrow) float[m_iDim];
+	m_pfVectors = new(std::nothrow) float[m_iDim * m_iDim];
+	if(m_pfInitPoint == 0L || m_pfBestPoint == 0L || m_pfPointMin == 0L ||
+	   m_pfPointMax == 0L || m_pfVectors == 0L)
+	{
+		this->Clean();
+		m_iDim = 0;
+	}
 	//---------------------------------------
 	m_iIterations = iIterations;
 	m_fTol = fTol;
@@ -90,12 +97,20 @@ float CPowell::DoIt
 
 float CPowell::mDoIt(void)
 {
-	float* pfPoint0 = new float[m_iDim]; // Point 0
+	float* pfPoint0 = new(std::nothrow) float[m_iDim]; // Point 0
 	float* pfPointN = m_pfBestPoint;     // Point N - last point
-	float* pfPointE = new float[m_iDim]; // extrapolated point
-	float* pfVector = new float[m_iDim];
+	float* pfPointE = new(std::nothrow) float[m_iDim]; // extrapolated point
+	float* pfVector = new(std::nothrow) float[m_iDim];
 	//----------------------------------
 	int iVectBytes = sizeof(float) * m_iDim;
+	m_fBestVal = m_fInitVal;
+	if(pfPoint0 == 0L || pfPointE == 0L || pfVector == 0L)
+	{
+		if(pfPoint0 != 0L) delete[] pfPoint0;
+		if(pfPointE != 0L) delete[] pfPointE;
+		if(pfVector != 0L) delete[] pfVector;
+		return m_fBestVal;
+	}
 	m_fBestVal = this->Eval(m_pfInitPoint);
 	m_fInitVal = m_fBestVal;
 	//-------------------------------------
