@@ -180,12 +180,12 @@ char* CIterativeAlign::GetErrorLog(void)
 	//-------------------
 	for(int i=0; i<m_iIterations; i++)
 	{	float fErr = m_pfErrors[i] * fXcfBin;
-		sprintf(acBuf, "Iteration %2d  Error: %9.3f\n", i+1, fErr);
-		strcat(pcLog, acBuf);
+		snprintf(acBuf, sizeof(acBuf), "Iteration %2d  Error: %9.3f\n", i+1, fErr);
+		strncat(pcLog, acBuf, iSize - strlen(pcLog) - 1);
 	}
-	sprintf(acBuf, "Gradient refinement: %d iterations  Error: %9.3f"
+	snprintf(acBuf, sizeof(acBuf), "Gradient refinement: %d iterations  Error: %9.3f"
 	   "  CC: %.4f\n", m_iGradIters, m_fGradErr * fXcfBin, m_fGradCC);
-	strcat(pcLog, acBuf);
+	strncat(pcLog, acBuf, iSize - strlen(pcLog) - 1);
 	return pcLog;
 }
 
