@@ -335,7 +335,7 @@ void CDetectBadShifts::mSolveShifts(void)
 		{	for(int j=i+1; j<iN; j++)
 			{	float fNCC = m_pfPairNCCs[i*iN+j];
 				if(fNCC < s_fMinNCC) continue;
-				double dW = fNCC * m_pfPairWgts[i*iN+j];
+				double dW = static_cast<double>(fNCC) * m_pfPairWgts[i*iN+j];
 				float* pfS = m_pfPairShifts + (i*iN+j) * 2;
 				pdA[i*iN+i] += dW;
 				pdA[j*iN+j] += dW;
