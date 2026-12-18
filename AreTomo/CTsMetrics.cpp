@@ -5,8 +5,11 @@
 #include <string.h>
 #include <stdlib.h>
 #include <memory.h>
+#include <math.h>
 
 using namespace McAreTomo::AreTomo;
+
+static float s_fCtfResTiltRange = 21.0f; // degrees, see mGetCTF
 
 CTsMetrics* CTsMetrics::m_pInstances = 0L;
 int CTsMetrics::m_iNumGpus = 0;
@@ -54,6 +57,7 @@ void CTsMetrics::DeleteInstances(void)
 
 CTsMetrics::CTsMetrics(void)
 {
+	m_iBadTilts = 0;
 }
 
 CTsMetrics::~CTsMetrics(void)
@@ -69,6 +73,7 @@ void CTsMetrics::BuildMetrics(void)
         mGetBadPatches();
         mGetTiltAxis();
         mGetCTF();
+        mGetBadTilts();
 }
 
 void CTsMetrics::Save(void)
@@ -139,17 +144,47 @@ void CTsMetrics::mGetTiltAxis(void)
 	m_fTiltAxis = pAlnParam->GetTiltAxis(0);
 }
 
+//--------------------------------------------------------------------
+// 1. Tilt angles in CCtfResults are raw (not corrected with alpha
+//    offset). The corrected tilt angle is raw tilt + alpha offset.
+// 2. Defocus, phase shift, and CTF score are taken from the image
+//    whose corrected tilt angle is closest to 0 degree.
+// 3. CTF resolution is the best (smallest) value among the images
+//    whose corrected tilt angles are within +/- s_fCtfResTiltRange.
+//--------------------------------------------------------------------
 void CTsMetrics::mGetCTF(void)
 {
 	MD::CCtfResults* pCtfRes = MD::CCtfResults::GetInstance(m_iNthGpu);
-	int iZeroTilt = pCtfRes->GetImgIdxFromTilt(0.0f);
+	float fAlpha0 = pCtfRes->m_fAlphaOffset;
+	int iZeroTilt = pCtfRes->GetImgIdxFromTilt(-fAlpha0);
 	m_fDfMean = pCtfRes->GetDfMean(iZeroTilt);
 	m_fExtPhase = pCtfRes->GetExtPhase(iZeroTilt);
 	m_fCtfScore = pCtfRes->GetScore(iZeroTilt);
 	m_fCtfRes = pCtfRes->GetCtfRes(iZeroTilt);
+	//-----------------
+	for(int i=0; i<pCtfRes->m_iNumImgs; i++)
+	{	float fTilt = pCtfRes->GetTilt(i) + fAlpha0;
+		if(fabsf(fTilt) > s_fCtfResTiltRange) continue;
+		//----------------
+		float fRes = pCtfRes->GetCtfRes(i);
+		if(fRes <= 0.0f) continue;
+		if(m_fCtfRes <= 0.0f || fRes < m_fCtfRes) m_fCtfRes = fRes;
+	}
+	//-----------------
 	m_iDfHand = pCtfRes->m_iDfHand;
 	m_fAlphaOffset = pCtfRes->m_fAlphaOffset;
 	m_fBetaOffset = pCtfRes->m_fBetaOffset;
+}
+
+//--------------------------------------------------------------------
+// Number of bad images (dark images plus those flagged by
+// CDetectBadShifts and CDetectLargeShifts) recorded in CBadImages.
+//--------------------------------------------------------------------
+void CTsMetrics::mGetBadTilts(void)
+{
+	MAM::CBadImages* pBadImages = MAM::CBadImages::GetInstance(m_iNthGpu);
+	m_iBadTilts = pBadImages->m_iNumBads;
+	m_iAllTilts = pBadImages->m_aiRawStkSize[2];
 }
 
 void CTsMetrics::mOpenFile(void)
@@ -192,7 +227,7 @@ void CTsMetrics::mOpenFile(void)
 	   	   "Global_Shift(Pix),Bad_Patch_Low,Bad_Patch_All,"
    	   	   "Defocus(A),ExtPhase(Deg),CTF_Res(A),CTF_Score,"
 		   "DF_Hand,Pix_Size(A),"
-	   	   "Cs(nm),Kv,Alpha0,Beta0\n");
+	   	   "Alpha0,Beta0,Bad_Tilts, All_Tilts\n");
 	}
 }
 
@@ -201,10 +236,11 @@ void CTsMetrics::mSave(void)
 	CInput* pInput = CInput::GetInstance();
 	fprintf(m_pFile, "%s, %6d, %6.2f, %8.2f, %5.2f," 
 	   "%5.2f, %8.1f, %5.1f, %5.2f, %7.4f," 
-	   "%2d, %5.2f, %.1f, %3d, %.1f, %.1f\n", 
-	   m_acMrcName, m_iThickness, m_fTiltAxis, m_fGlobalShift, 
-	   m_fBadPatchLow, m_fBadPatchAll, m_fDfMean, m_fExtPhase, 
-	   m_fCtfRes, m_fCtfScore, m_iDfHand, m_fPixSize, 
-	   pInput->m_fCs, pInput->m_iKv, m_fAlphaOffset, m_fBetaOffset);
+	   "%2d, %5.2f, %.1f, %.1f, %3d, %3d\n",
+	   m_acMrcName, m_iThickness, m_fTiltAxis, m_fGlobalShift,
+	   m_fBadPatchLow, m_fBadPatchAll, m_fDfMean, m_fExtPhase,
+	   m_fCtfRes, m_fCtfScore, m_iDfHand, m_fPixSize,
+	   m_fAlphaOffset, m_fBetaOffset,
+	   m_iBadTilts, m_iAllTilts);
       	fflush(m_pFile);
 }	

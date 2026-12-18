@@ -82,7 +82,7 @@ private:
 	void mEstimateCtf(void);
 	void mRotateTiltAxis180(void);
 	//-----------------
-	void mRemoveDarkFrames(void);
+	void mRemoveBadImages(void);
 	void mRemoveDarkCtfs(void);
 	void mRemoveSpikes(void);
 	void mCreateAlnParams(void);
@@ -161,6 +161,7 @@ private:
 	void mGetTiltAxis(void);
 	void mGetBadPatches(void);
 	void mGetCTF(void);
+	void mGetBadTilts(void);
 	//-----------------
 	static void mOpenFile(void);
 	void mSave(void);
@@ -179,6 +180,8 @@ private:
 	float m_fBetaOffset;
 	int m_iThickness;
 	int m_iDfHand;
+	int m_iBadTilts;
+	int m_iAllTilts;
 	//-----------------
 	int m_iNthGpu;
 	static int m_iNumGpus;

@@ -31,7 +31,7 @@ void CTiltInducedZ::Setup
 )
 {	float fAlpha = fTilt + fTilt0;
 	m_fTanAlpha = tan(fAlpha * s_fD2R);
-	m_fCosTilt = tan(fTilt * s_fD2R);
+	m_fCosTilt = cos(fAlpha * s_fD2R); // same as CTileSpectra
 	m_fTanBeta = tan(fBeta0 * s_fD2R);
 	m_fCosTiltAxis = cos(fTiltAxis * s_fD2R);
 	m_fSinTiltAxis = sin(fTiltAxis * s_fD2R);
@@ -50,7 +50,7 @@ float CTiltInducedZ::DoIt(float fDeltaX, float fDeltaY)
 	// coordinate system of which y-axis is the tilt axis.
 	//--------------------------------------------------------------
 	float fDeltaZ = -fRotX * m_fTanAlpha 
-	   + fRotY * m_fTanBeta * m_fCosTilt;
+	   - fRotY * m_fTanBeta * m_fCosTilt;
 	return fDeltaZ;
 }
 

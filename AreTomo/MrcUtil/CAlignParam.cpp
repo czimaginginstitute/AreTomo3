@@ -59,6 +59,7 @@ CAlignParam::CAlignParam(void)
 	m_fBetaOffset = 0.0f;
 	m_iThickness = 0;
 	//-----------------
+	m_iRefFrm = -1;
 	m_iNumFrames = 0;
 	m_fZ0 = 0.0f;
 }
@@ -250,6 +251,49 @@ void CAlignParam::RotateShift(int iFrame, float fAngle)
         this->SetShift(iFrame, afShift);
 }
 
+int CAlignParam::FindRefFrame(void)
+{
+	// calculate mean shift within +/1 21 degree
+	float afMeanShift[2] = {0.0f};
+	float fMaxTilt = 21.0f;
+	int iCount = 0;
+	for(int i=0; i<m_iNumFrames; i++)
+	{	float fTilt = this->GetTilt(i);
+		if(fabs(fTilt) > fMaxTilt) continue;
+		afMeanShift[0] += m_pfShiftXs[i];
+		afMeanShift[1] += m_pfShiftYs[i];
+		iCount += 1;
+	}
+	if(iCount == 0) iCount = 1;
+	afMeanShift[0] /= iCount;
+	afMeanShift[1] /= iCount;
+
+	// find the frame whose shift is closest to the mean
+	float fMinShift = (float)1e30;
+	m_iRefFrm = -1;
+	for(int i=0; i<m_iNumFrames; i++)
+	{	float fTilt = this->GetTilt(i);
+		if(fabs(fTilt) > fMaxTilt) continue;
+		float fDeltaX = m_pfShiftXs[i] - afMeanShift[0];
+		float fDeltaY = m_pfShiftYs[i] - afMeanShift[1];
+		double dS = sqrtf(fDeltaX * fDeltaX + fDeltaY * fDeltaY);
+		if(dS > fMinShift) continue;
+		fMinShift = (float)dS;
+		m_iRefFrm = i;
+	}
+	float fRefTilt = this->GetTilt(m_iRefFrm);
+	printf("****** CAlignParam: fRefTilt = %f  m_iRefParam = %d\n",
+		fRefTilt, m_iRefFrm);
+	return m_iRefFrm;
+}
+
+int CAlignParam::GetRefFrame(void)
+{
+	if(m_iRefFrm >= 0) return m_iRefFrm;
+	m_iRefFrm = this->GetFrameIdxFromTilt(0.0f);
+	return m_iRefFrm;
+}
+
 void CAlignParam::MakeRelative(int iRefFrame)
 {
 	for(int i=0; i<m_iNumFrames; i++)
@@ -297,10 +341,10 @@ void CAlignParam::SortBySecIndex(void)
 	}
 }
 
-void CAlignParam::RemoveDarkFrames(void)
+void CAlignParam::RemoveBadImages(void)
 {
-	CDarkFrames* pDarkFrames = CDarkFrames::GetInstance(m_iNthGpu);
-	int iNumDarks = pDarkFrames->m_iNumDarks;
+	CBadImages* pDarkFrames = CBadImages::GetInstance(m_iNthGpu);
+	int iNumDarks = pDarkFrames->m_iNumBads;
 	if(iNumDarks <= 0) return;
 	//-----------------------------------------------
 	// This is to avoid removing twice accidentally.
@@ -315,7 +359,7 @@ void CAlignParam::RemoveDarkFrames(void)
 	//-----------------
 	int k = 0;
 	for(int i=0; i<m_iNumFrames; i++)
-	{	if(pDarkFrames->IsDarkFrame(i)) continue;
+	{	if(pDarkFrames->IsDarkImg(i)) continue;
 		piSecIdx[k] = m_piSecIndex[i];
 		pfTilts[k] = m_pfTilts[i];
 		pfShiftXs[k] = m_pfShiftXs[i];
@@ -332,6 +376,51 @@ void CAlignParam::RemoveDarkFrames(void)
 	m_pfShiftXs = pfShiftXs;
 	m_pfShiftYs = pfShiftYs;
 	m_iNumFrames = iNumFrms;
+}
+
+//--------------------------------------------------------------------
+// 1. Remove the entry at iFrame (current frame index, not the raw
+//    index) from all per-frame arrays, including tilt axes.
+// 2. Arrays are reallocated so that m_pfShiftYs stays contiguous
+//    with m_pfShiftXs, as assumed by GetCopy and Set.
+// 3. m_iRefFrm is adjusted to keep pointing at the same image.
+//--------------------------------------------------------------------
+void CAlignParam::RemoveFrame(int iFrame)
+{
+	if(iFrame < 0 || iFrame >= m_iNumFrames) return;
+	int iNumFrms = m_iNumFrames - 1;
+	//-----------------
+	int* piSecIdx = new int[iNumFrms];
+	float* pfTilts = new float[iNumFrms];
+	float* pfTiltAxis = new float[iNumFrms];
+	float* pfShiftXs = new float[iNumFrms * 2];
+	float* pfShiftYs = &pfShiftXs[iNumFrms];
+	//-----------------
+	int k = 0;
+	for(int i=0; i<m_iNumFrames; i++)
+	{	if(i == iFrame) continue;
+		piSecIdx[k] = m_piSecIndex[i];
+		pfTilts[k] = m_pfTilts[i];
+		pfTiltAxis[k] = m_pfTiltAxis[i];
+		pfShiftXs[k] = m_pfShiftXs[i];
+		pfShiftYs[k] = m_pfShiftYs[i];
+		k += 1;
+	}
+	//-----------------
+	delete[] m_piSecIndex;
+	delete[] m_pfTilts;
+	delete[] m_pfTiltAxis;
+	delete[] m_pfShiftXs;
+	//-----------------
+	m_piSecIndex = piSecIdx;
+	m_pfTilts = pfTilts;
+	m_pfTiltAxis = pfTiltAxis;
+	m_pfShiftXs = pfShiftXs;
+	m_pfShiftYs = pfShiftYs;
+	m_iNumFrames = iNumFrms;
+	//-----------------
+	if(m_iRefFrm > iFrame) m_iRefFrm -= 1;
+	else if(m_iRefFrm == iFrame) m_iRefFrm = -1;
 }
 
 CAlignParam* CAlignParam::GetCopy(void)
@@ -440,6 +529,18 @@ void CAlignParam::LogShift(char* pcLogFile)
 	fclose(pFile);
 }
 
+void CAlignParam::DisplayShift(void)
+{	
+	printf("CAlignParam: alignment parameters\n");
+	for(int i=0; i<m_iNumFrames; i++)
+        {       printf("%4d %8.2f % 8.2f %7.2f %7.2f %9.2f %9.2f\n",
+                   i, m_afCenter[0], m_afCenter[1],
+                   m_pfTilts[i], m_pfTiltAxis[i],
+                   m_pfShiftXs[i], m_pfShiftYs[i]);
+        }
+	printf("\n");
+}
+
 void CAlignParam::FitRotCenterZ(void)
 {
 	float afRotCent[3] = {0.0f};
@@ -497,24 +598,6 @@ void CAlignParam::GetRotationCenter(float* pfCenter)
         pfCenter[0] = afS0[0] / cos(m_pfTilts[iZeroTilt] * s_fD2R);
         pfCenter[1] = afS0[1];
 	pfCenter[2] = m_fZ0;
-}
-
-void CAlignParam::RemoveOffsetX(float fFact)
-{
-	if(m_fX0 == 0) return;
-	//--------------------
-	float afRawShift[2] = {0.0f}, afShift[2] = {0.0f};
-	for(int i=0; i<m_iNumFrames; i++)
-	{	this->GetShift(i, afRawShift);
-		//----------------------------
-		double dCos = cos(m_pfTilts[i] * s_fD2R);
-                afShift[0] = (float)(m_fX0 * dCos);
-		afShift[1] = 0.0f;
-		CAlignParam::RotShift(afShift, m_pfTiltAxis[i], afShift);
-		afRawShift[0] += (afShift[0] * fFact);
-		afRawShift[1] += (afShift[1] * fFact);
-		this->SetShift(i, afRawShift);
-	}
 }
 
 void CAlignParam::RemoveOffsetZ(float fFact)

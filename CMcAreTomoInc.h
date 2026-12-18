@@ -100,6 +100,8 @@ public:
 	int m_iEerSampling;
 	int m_iTiffOrder;
 	int m_iCorrInterp;
+	int m_iOutMotion;
+	int m_iInMotion;
 	//-----------------
 	char m_acGainFileTag[32];
 	char m_acDarkMrcTag[32];
@@ -120,6 +122,8 @@ public:
 	char m_acEerSamplingTag[32];
 	char m_acTiffOrderTag[32];
 	char m_acCorrInterpTag[32];
+	char m_acOutMotionTag[32];
+	char m_acInMotionTag[32];
 private:
         CMcInput(void);
         void mPrint(void);
@@ -149,6 +153,7 @@ public:
 	int m_iExtZ;
 	float m_afAtBin[3];
 	float m_afTiltCor[2];
+	float m_afTiltRange[2];
 	float m_afReconRange[2];
 	float m_fAmpContrast;
 	float m_afExtPhase[2];
@@ -162,6 +167,7 @@ public:
 	int m_iAlign;
 	int m_iOutImod;
 	float m_fDarkTol;
+	float m_afBadTiltRange[2];
 	bool m_bIntpCor;
 	int m_iCtfTileSize;
 	int m_aiCorrCTF[2];
@@ -173,6 +179,7 @@ public:
 	char m_acExtZTag[32];
 	char m_acAtBinTag[32];
 	char m_acTiltCorTag[32];
+	char m_acTiltRangeTag[32];
 	char m_acReconRangeTag[32];
 	char m_acAmpContrastTag[32];
 	char m_acExtPhaseTag[32];
@@ -186,6 +193,7 @@ public:
 	char m_acCropVolTag[32];
 	char m_acOutImodTag[32];
 	char m_acDarkTolTag[32];
+	char m_acBadTiltRangeTag[32];
 	char m_acBFactorTag[32];
 	char m_acIntpCorTag[32];
 	char m_acCorrCTFTag[32];
@@ -310,7 +318,15 @@ private:
 	//-----------------
 	static CProcessThread* m_pInstances;
 	static int m_iNumGpus;
-	static std::unordered_map<std::string, int> *m_pMdocFiles;
+	//-----------------
+	// Pending (not yet loadable) mdoc files: number of
+	// attempts and time of first attempt.
+	//-----------------
+	struct MdocRetry
+	{	int iAttempts;
+		time_t tFirstTry;
+	};
+	static std::unordered_map<std::string, MdocRetry> *m_pMdocFiles;
 };
 
 class CGenStarFile
@@ -342,7 +358,7 @@ public:
 	~CMcAreTomoMain(void);
 	bool DoIt(void);
 private:
-	void mProcess(void);
+	int mProcess(void);
 };
 
 }

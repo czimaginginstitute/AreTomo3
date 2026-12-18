@@ -94,6 +94,23 @@ void CPatchShifts::CopyShiftsToGpu(float* gfPatShifts)
 	cudaMemcpy(gfPatShifts, m_pfPatShifts, iBytes, cudaMemcpyDefault);
 }
 
+void CPatchShifts::SetLocalShift(int iFrame, int iPatch, float* pfShift)
+{
+	int iOffset = (iFrame * m_iNumPatches + iPatch) * 2;
+	m_pfPatShifts[iOffset] = pfShift[0];
+	m_pfPatShifts[iOffset + 1] = pfShift[1];
+}
+
+void CPatchShifts::SetBadFlag(int iFrame, int iPatch, bool bBad)
+{
+	m_pbBadShifts[iFrame * m_iNumPatches + iPatch] = bBad;
+}
+
+bool CPatchShifts::GetBadFlag(int iFrame, int iPatch)
+{
+	return m_pbBadShifts[iFrame * m_iNumPatches + iPatch];
+}
+
 void CPatchShifts::CopyFlagsToGpu(bool* gbBadShifts)
 {
 	int iBytes = m_iNumPatches * m_aiFullSize[2] * sizeof(bool);
@@ -248,11 +265,11 @@ void CPatchShifts::MakeRelative(void)
 {
 	float afMeanStd[2], fMin = (float)1e20;
 	int iRef = 0;
-	for(int i=1; i<m_aiFullSize[2]; i++)
+	for(int i=0; i<m_aiFullSize[2]; i++)
 	{	mCalcMeanStd(i, afMeanStd);
 		float fVal = afMeanStd[0] + afMeanStd[1];
-		printf("%3d  %3d %8.2f  %8.2f\n", i, iRef, afMeanStd[0],
-		   afMeanStd[1]); 
+		//printf("%3d  %3d %8.2f  %8.2f\n", i, iRef, afMeanStd[0],
+		//   afMeanStd[1]); 
 		if(fVal > fMin) continue;
 		fMin = fVal;
 		iRef = i;

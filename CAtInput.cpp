@@ -33,6 +33,7 @@ CAtInput::CAtInput(void)
 	strcpy(m_acExtZTag, "-ExtZ");
 	strcpy(m_acAtBinTag, "-AtBin");
 	strcpy(m_acTiltCorTag, "-TiltCor");
+	strcpy(m_acTiltRangeTag, "-TiltRange");
 	strcpy(m_acReconRangeTag, "-ReconRange");
 	strcpy(m_acAmpContrastTag, "-AmpContrast");
 	strcpy(m_acExtPhaseTag, "-ExtPhase");
@@ -46,6 +47,7 @@ CAtInput::CAtInput(void)
 	strcpy(m_acCropVolTag, "-CropVol");
 	strcpy(m_acOutImodTag, "-OutImod");
 	strcpy(m_acDarkTolTag, "-DarkTol");
+	strcpy(m_acBadTiltRangeTag, "-BadTiltRange");
 	strcpy(m_acBFactorTag, "-Bft");
 	strcpy(m_acIntpCorTag, "-IntpCor");
 	strcpy(m_acCorrCTFTag, "-CorrCTF");
@@ -61,6 +63,8 @@ CAtInput::CAtInput(void)
 	m_afAtBin[2] = 0.0f;  // no third res
 	m_afTiltCor[0] = 0.0f;
 	m_afTiltCor[1] = 0.0f;
+	m_afTiltRange[0] = -99.0f;
+	m_afTiltRange[1] = 99.0f;
 	m_afReconRange[0] = -90.0f;
 	m_afReconRange[1] = 90.0f;
 	m_fAmpContrast = 0.07f;
@@ -72,6 +76,8 @@ CAtInput::CAtInput(void)
 	m_iOutXF = 0;
 	m_iAlign = 1;
 	m_fDarkTol = 0.7f;
+	m_afBadTiltRange[0] = -20.0f;
+	m_afBadTiltRange[1] = 20.0f;
 	m_bIntpCor = false;
 	m_iCtfTileSize = 512;
 	m_aiCorrCTF[0] = 1;
@@ -176,6 +182,14 @@ void CAtInput::ShowTags(void)
 	   "      in (0, 1). The default value is 0.7. The higher value is\n"
 	   "      more restrictive.\n\n");
 	//-----------------
+	printf("%-10s\n", m_acBadTiltRangeTag);
+	printf("   1. Tilt range in degrees searched for tilt images whose\n"
+	   "      shifts relative to their neighbors exceed 25%% of the\n"
+	   "      image size. These images are removed like dark images.\n"
+	   "   2. One value r gives [-r, r]. Two values give [min, max],\n"
+	   "      e.g. for a lamella with pretilt. The default is 20.\n"
+	   "   3. 0 disables the search.\n\n");
+	//-----------------
 	printf("%-10s\n", m_acOutXFTag);
 	printf("   1. When set by giving no-zero value, IMOD compatible\n"
 	   "      XF file will be generated.\n\n");
@@ -243,6 +257,10 @@ void CAtInput::Parse(int argc, char* argv[])
 	if(m_afAtBin[1] < 1) m_afAtBin[1] = 0.0f;
 	if(m_afAtBin[2] < 1) m_afAtBin[2] = 0.0f;
 	//-----------------
+	aParseArgs.FindVals(m_acTiltRangeTag, aiRange);
+        if(aiRange[1] > 2) aiRange[1] = 2;
+        aParseArgs.GetVals(aiRange, m_afTiltRange);
+	//-----------------
 	aParseArgs.FindVals(m_acTiltCorTag, aiRange);
 	if(aiRange[1] > 2) aiRange[1] = 2;
 	aParseArgs.GetVals(aiRange, m_afTiltCor);	
@@ -300,6 +318,21 @@ void CAtInput::Parse(int argc, char* argv[])
 	aParseArgs.FindVals(m_acDarkTolTag, aiRange);
 	if(aiRange[1] > 1) aiRange[1] = 1;
 	aParseArgs.GetVals(aiRange, &m_fDarkTol);
+	//-----------------
+	aParseArgs.FindVals(m_acBadTiltRangeTag, aiRange);
+	if(aiRange[1] > 2) aiRange[1] = 2;
+	if(aiRange[1] >= 1)
+	{	float afVals[2] = {0.0f};
+		aParseArgs.GetVals(aiRange, afVals);
+		if(aiRange[1] == 1)
+		{	m_afBadTiltRange[0] = -(float)fabs(afVals[0]);
+			m_afBadTiltRange[1] = (float)fabs(afVals[0]);
+		}
+		else
+		{	m_afBadTiltRange[0] = fminf(afVals[0], afVals[1]);
+			m_afBadTiltRange[1] = fmaxf(afVals[0], afVals[1]);
+		}
+	}
 	//-----------------
 	aParseArgs.FindVals(m_acIntpCorTag, aiRange);
 	if(aiRange[1] > 1) aiRange[1] = 1;
@@ -367,6 +400,8 @@ void CAtInput::mPrint(void)
 	//-----------------
 	printf("%-10s  %d\n", m_acOutImodTag, m_iOutImod);
 	printf("%-10s  %.2f\n", m_acDarkTolTag, m_fDarkTol);
+	printf("%-10s  %.2f  %.2f\n", m_acBadTiltRangeTag, 
+	   m_afBadTiltRange[0], m_afBadTiltRange[1]);
 	printf("%-10s  %d\n", m_acIntpCorTag, m_bIntpCor);
 	printf("%-10s  %d %d\n", m_acCorrCTFTag, 
 	   m_aiCorrCTF[0], m_aiCorrCTF[1]);

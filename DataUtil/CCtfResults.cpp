@@ -50,9 +50,19 @@ void CCtfResults::Replace(int iNthGpu, CCtfResults* pInstance)
 	m_ppInstances[iNthGpu] = pInstance;	
 }
 
+//--------------------------------------------------------------------
+// 1. AreTomo/FindCtf: CTiltInducedZ and CGenAvgSpectrum uses the
+//    detector-pointed z-axis. As tilt increases, a particle with
+//    positive x-coordinate moves towards electron source and becomes
+//    more underfocused. This matches Alister Burt's definition of
+//    negative defocus handedness.
+//--------------------------------------------------------------------
 CCtfResults::CCtfResults(void)
 {
-	m_iDfHand = 1;
+	m_iDfHand = -1; // do not change
+	m_iRot180 = 1;
+	m_fAlphaOffset = 0.0f;
+	m_fBetaOffset = 0.0f;
 	m_iNumImgs = 0;
 	m_ppCtfParams = 0L;
 	m_ppfSpects = 0L;
@@ -129,6 +139,9 @@ CCtfResults* CCtfResults::GetCopy(void)
 	}
 	pCopy->m_iNthGpu = m_iNthGpu;
 	pCopy->m_iDfHand = m_iDfHand;
+	pCopy->m_iRot180 = m_iRot180;
+	pCopy->m_fAlphaOffset = m_fAlphaOffset;
+	pCopy->m_fBetaOffset = m_fBetaOffset;
 	return pCopy;
 }
 
@@ -251,12 +264,17 @@ float CCtfResults::GetTsScore(void)
 	return fScore;
 }
 
-float CCtfResults::GetLowTiltScore(float fLowTilt)
+float CCtfResults::GetScore(float* pfTiltRange)
 {	
+	float afTiltRange[] = {-90.0f, 90.0f};
+	if(pfTiltRange != 0L) memcpy(afTiltRange, pfTiltRange, sizeof(float) * 2);
+	//---------------------------
 	float fSum = 0.0f;
 	int iCount = 0;
 	for(int i=0; i<m_iNumImgs; i++)
-	{	if(fabs(this->GetTilt(i)) > fLowTilt) continue;
+	{	float fTilt = this->GetTilt(i);
+		if(fTilt < afTiltRange[0]) continue;
+		if(fTilt > afTiltRange[1]) continue;
 		fSum += this->GetScore(i);
 		iCount += 1;
 	}
@@ -378,16 +396,16 @@ void CCtfResults::RemoveDarkCTFs(void)
 {
 	if(!bHasCTF()) return;
 	//---------------------------
-	MAM::CDarkFrames* pDarkFrames = 
-	   MAM::CDarkFrames::GetInstance(m_iNthGpu);
-	if(pDarkFrames->m_iNumDarks <= 0) return;
+	MAM::CBadImages* pDarkFrames = 
+	   MAM::CBadImages::GetInstance(m_iNthGpu);
+	if(pDarkFrames->m_iNumBads <= 0) return;
 	//---------------------------
 	int iNumAlnTilts = pDarkFrames->GetNumAlnTilts();
 	CCtfParam** ppCtfParams = new CCtfParam*[iNumAlnTilts];	
 	//---------------------------
 	int iCount = 0;
 	for(int i=0; i<m_iNumImgs; i++)
-	{	if(pDarkFrames->IsDarkFrame(i)) 
+	{	if(pDarkFrames->IsDarkImg(i)) 
 		{	if(m_ppCtfParams[i] != 0L)
 			{	delete m_ppCtfParams[i];
 				m_ppCtfParams[i] = 0L;

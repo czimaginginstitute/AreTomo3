@@ -168,10 +168,11 @@ int CStackFolder::mReadFolder(void)
 		}
 		//----------------
 		if(iSuffix > 0)
-		{	pcSuffix = strcasestr(pDirent->d_name 
-			   + iPrefix, m_acSuffix);
+		{	int iDiff = strlen(pDirent->d_name) - iSuffix;
+			if(iDiff <= 0) continue;
+			pcSuffix = strcasestr(&pDirent->d_name[iDiff], 
+			   m_acSuffix);
 			if(pcSuffix == 0L) continue;
-			if(strlen(pcSuffix) > (iSuffix + 3)) continue;
 		}
 		//----------------
 		if(iSkips > 0)

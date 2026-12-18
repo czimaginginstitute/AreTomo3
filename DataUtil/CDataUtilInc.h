@@ -192,6 +192,31 @@ private:
 	static int m_iNumGpus;
 };
 
+class CCtfInput
+{
+public:
+	static CCtfInput* GetInstance(void);
+	static void DeleteInstance(void);
+	~CCtfInput(void);
+	//---------------------------
+	void GetDfRange(float fCentVal, float fRange, float* pfAllowed);
+	void GetAstMagRange(float fCentVal, float fRange, float* pfAllowed);
+	void GetAstAngRange(float fCentVal, float fRange, float* pfAllowed);
+	void GetPhaseRange(float fCentVal, float fRange, float* pfAllowed);
+	void ClipRange(float* pfRange, float* pfMaxRange);
+	//---------------------------
+	bool bExtPhase(void);
+	//---------------------------
+	float m_afResRange[2];    // [30A, 4A]
+	float m_afDfRange[2];     // [1000A, 40000A]
+	float m_afAstMagRange[2]; // [0.0f, 0.2f]
+	float m_afAstAngRange[2]; // [0.0f, 180f] degree
+	float m_afPhaseRange[2];  // [40,   100f] degree
+private:
+	CCtfInput(void);
+	static CCtfInput* m_pInstance;
+};
+
 class CCtfParam
 {
 public:
@@ -214,7 +239,7 @@ public:
 	CCtfParam* GetCopy(void);
 	//-----------------
 	float m_fWavelength; // pixel
-	float m_fCs; // pixel
+	float m_fCs;         // pixel
 	float m_fAmpContrast;
 	float m_fAmpPhaseShift; // radian
 	float m_fPixelSize;  // angstrom
@@ -227,6 +252,7 @@ public:
 	float m_fScore;
 	float m_fCtfRes;     // angstrom
 	float m_fTilt;
+	float m_fBFactor;
 };
 
 class CCtfResults
@@ -262,7 +288,7 @@ public:
 	float GetExtPhase(int iImage);
 	float GetScore(int iImage);
 	float GetTsScore(void);
-	float GetLowTiltScore(float fLowTilt);
+	float GetScore(float* pfTiltRange);
 	float GetPixSize(int iImage);
 	float GetCtfRes(int iImage);
 	float* GetSpect(int iImage, bool bClean);
@@ -279,7 +305,8 @@ public:
 	//-----------------
 	int m_aiSpectSize[2];
 	int m_iNumImgs;
-	int m_iDfHand; // 1 or -1
+	int m_iDfHand; // CGenAvgSpectrum & CTiltInducedZ
+	int m_iRot180; // 1 no, -1 yes rotate tilt axis 180 degree
 	float m_fAlphaOffset;
 	float m_fBetaOffset;
 	int m_iNthGpu;
@@ -331,7 +358,13 @@ public:
 	static void DeleteInstances(void);
 	static CReadMdoc* GetInstance(int iNthGpu);
 	~CReadMdoc(void);
-	bool DoIt(const char* pcMdocFile);
+	//---------------------------------------------------
+	// Returns 1: loaded, 0: not ready yet (.openTS exists,
+	// incomplete content, or too few tilts), -1: cannot
+	// open. m_acErrMsg describes the reason when not 1.
+	//---------------------------------------------------
+	int DoIt(const char* pcMdocFile);
+	static time_t GetLastModified(const char* pcMdocFile);
 	char* GetFramePath(int iTilt);     // do not free
 	char* GetFrameFileName(int iTilt); // do not free
 	int GetAcqIdx(int iTilt);
@@ -341,10 +374,14 @@ public:
 	int m_iNumTilts;
 	int m_iNthGpu;
 	char m_acMdocFile[256];
+	char m_acErrMsg[128];
 private:
 	CReadMdoc(void);
+	static bool mGetOpenTSNames(const char* pcMdocFile,
+	   char* pcName1, char* pcName2, int iSize);
 	void mClean(void);
 	void mAllocate(int iNumTilts);
+	bool mCheckOpenTS(const char* pcMdocFile);
 	//---------------------------
 	bool mExtractValZ(char* pcLine, int* pi);
 	bool mExtractTilt(char* pcLine, float* pfTilt);
