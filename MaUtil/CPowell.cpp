@@ -174,9 +174,9 @@ float CPowell::mDoIt(void)
 		memcpy(pfVectN, pfNewVect, iVectBytes);
 	}
 	//---------------------------------------------------------------
-	if(pfPoint0 != 0L) delete[] pfPoint0;
-	if(pfPointE != 0L) delete[] pfPointE;
-	if(pfVector != 0L) delete[] pfVector;
+	delete[] pfPoint0;
+	delete[] pfPointE;
+	delete[] pfVector;
 	return m_fBestVal;
 }
 
