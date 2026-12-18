@@ -13,6 +13,9 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 using namespace McAreTomo::MotionCor::Align;
 
@@ -72,9 +75,11 @@ FILE* CSaveAlign::mOpen(void)
 	if(pcDot == 0L) strcat(acPath, ".mcaln");
 	else strcpy(pcDot, ".mcaln");
 	//-----------------
-	FILE* pFile = fopen(acPath, "wt");
+	int iFd = open(acPath, O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
+	FILE* pFile = (iFd >= 0) ? fdopen(iFd, "wt") : 0L;
 	if(pFile == 0L)
-	{	fprintf(stderr, "Warning: cannot open %s for writing, "
+	{	if(iFd >= 0) close(iFd);
+		fprintf(stderr, "Warning: cannot open %s for writing, "
 		   "motion alignment not saved.\n\n", acPath);
 	}
 	else printf("Motion alignment saved: %s\n", acPath);
