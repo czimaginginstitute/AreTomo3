@@ -96,6 +96,7 @@ private:
 	void mRotAlign(float fAngRange, int iNumSteps);
 	void mRotAlign(void);
 	void mProjAlign(void);
+	void mFeatAlign(void);
 	void mPatchAlign(void);
 	void mCalcThickness(void);
 	void mCorrAngOffset(void);

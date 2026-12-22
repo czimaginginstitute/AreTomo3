@@ -5,6 +5,7 @@
 #include "CommonLine/CCommonLineInc.h"
 #include "TiltOffset/CTiltOffsetInc.h"
 #include "PatchAlign/CPatchAlignInc.h"
+#include "FeatAlign/CFeatAlignInc.h"
 #include "Correct/CCorrectInc.h"
 #include "Recon/CReconInc.h"
 #include "DoseWeight/CDoseWeightInc.h"
@@ -397,6 +398,7 @@ void CAreTomoMain::mAlign(void)
 	mCalcThickness();
 	mRefineAlign();
 	//---------------------------
+	mFeatAlign();
 	mPatchAlign();
 	//---------------------------
 	CTsMetrics* pTsMetrics = CTsMetrics::GetInstance(m_iNthGpu);
@@ -514,6 +516,22 @@ void CAreTomoMain::mRotAlign(void)
         CommonLine::CCommonLineMain clMain;
         m_fRotScore = clMain.DoRefine(m_iNthGpu);
 	printf("Rotation align score: %f\n\n", m_fRotScore);
+}
+
+//--------------------------------------------------------------------
+// 1. Detect 3D features in the volume reconstructed from the globally
+//    aligned tilt series. This is enabled by -RefineTilt.
+//--------------------------------------------------------------------
+void CAreTomoMain::mFeatAlign(void)
+{
+	CAtInput* pInput = CAtInput::GetInstance();
+	if(pInput->m_iRefineTilt <= 0) return;
+	//---------------------------
+	MD::CTimeStamp* pTimeStamp = MD::CTimeStamp::GetInstance(m_iNthGpu);
+	pTimeStamp->Record("TomoAlignFeat3D:Start");
+	FeatAlign::CFeatAlignMain featAlignMain;
+	featAlignMain.DoIt(m_iNthGpu);
+	pTimeStamp->Record("TomoAlignFeat3D:End");
 }
 
 void CAreTomoMain::mPatchAlign(void)

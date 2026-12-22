@@ -48,6 +48,7 @@ CAtInput::CAtInput(void)
 	strcpy(m_acOutImodTag, "-OutImod");
 	strcpy(m_acDarkTolTag, "-DarkTol");
 	strcpy(m_acBadTiltRangeTag, "-BadTiltRange");
+	strcpy(m_acRefineTiltTag, "-RefineTilt");
 	strcpy(m_acBFactorTag, "-Bft");
 	strcpy(m_acIntpCorTag, "-IntpCor");
 	strcpy(m_acCorrCTFTag, "-CorrCTF");
@@ -78,6 +79,7 @@ CAtInput::CAtInput(void)
 	m_fDarkTol = 0.7f;
 	m_afBadTiltRange[0] = -20.0f;
 	m_afBadTiltRange[1] = 20.0f;
+	m_iRefineTilt = 0;
 	m_bIntpCor = false;
 	m_iCtfTileSize = 512;
 	m_aiCorrCTF[0] = 1;
@@ -189,6 +191,15 @@ void CAtInput::ShowTags(void)
 	   "   2. One value r gives [-r, r]. Two values give [min, max],\n"
 	   "      e.g. for a lamella with pretilt. The default is 20.\n"
 	   "   3. 0 disables the search.\n\n");
+	//-----------------
+	printf("%-10s\n", m_acRefineTiltTag);
+	printf("   1. 0: default, disabled.\n"
+	   "   2. 1: detect high-contrast 3D features after global\n"
+	   "      alignment. The intermediate volume and the feature\n"
+	   "      coordinates are saved in the output directory with\n"
+	   "      _Feat3D in file names. Alignment is not changed.\n"
+	   "   3. 2: reserved for refining tilt angles based on these\n"
+	   "      features. Not implemented yet, same as 1.\n\n");
 	//-----------------
 	printf("%-10s\n", m_acOutXFTag);
 	printf("   1. When set by giving no-zero value, IMOD compatible\n"
@@ -334,6 +345,10 @@ void CAtInput::Parse(int argc, char* argv[])
 		}
 	}
 	//-----------------
+	aParseArgs.FindVals(m_acRefineTiltTag, aiRange);
+	if(aiRange[1] > 1) aiRange[1] = 1;
+	aParseArgs.GetVals(aiRange, &m_iRefineTilt);
+	//-----------------
 	aParseArgs.FindVals(m_acIntpCorTag, aiRange);
 	if(aiRange[1] > 1) aiRange[1] = 1;
 	int iIntpCor = 0;
@@ -402,6 +417,7 @@ void CAtInput::mPrint(void)
 	printf("%-10s  %.2f\n", m_acDarkTolTag, m_fDarkTol);
 	printf("%-10s  %.2f  %.2f\n", m_acBadTiltRangeTag, 
 	   m_afBadTiltRange[0], m_afBadTiltRange[1]);
+	printf("%-10s  %d\n", m_acRefineTiltTag, m_iRefineTilt);
 	printf("%-10s  %d\n", m_acIntpCorTag, m_bIntpCor);
 	printf("%-10s  %d %d\n", m_acCorrCTFTag, 
 	   m_aiCorrCTF[0], m_aiCorrCTF[1]);

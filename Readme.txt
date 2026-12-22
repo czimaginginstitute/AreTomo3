@@ -834,5 +834,19 @@ AreTomo3 2.3.7 [12-17-2026]
 2. Bug Fixes:
    1) AreTomo/FindCtf/CGenAvgSpectrum.cpp: fScale = sqrtf(fTileDF / m_fCentDF);
       Higher defocus corresponds to fScale > 1.0 to be consistent with
-      GScaleSpect2D.cu implementation. 
-   
+      GScaleSpect2D.cu implementation.
+
+AreTomo3 2.3.9 [12-21-2026]
+---------------------------
+1. Changes:
+   1) Added AreTomo/FeatAlign that detects high-contrast 3D features after the
+      global alignment and before the patch alignment. It is enabled by
+      -RefineTilt 1 and disabled by default. The binned volume, the score
+      volume, and the feature coordinates are saved in the output directory
+      as *_Feat3D.mrc, *_Feat3D_Score.mrc, *_Feat3D.csv, and *_Feat3D.txt
+      (input of IMOD point2model). This is for reviewing the features only.
+      The alignment is not changed. Up to 100 features are selected evenly
+      across the field of view and the thickness. The score measures how well
+      the structure in a 320 A box defines its position in both x and y. It
+      does not depend on the size, shape, or contrast sign of particles, and
+      is low on straight edges and membranes.

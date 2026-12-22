@@ -86,6 +86,10 @@ CUSRCS = ./MaUtil/GAddFrames.cu \
 	./AreTomo/FindCtf/GRoundEdge.cu \
 	./AreTomo/FindCtf/GExtractTile.cu \
 	./AreTomo/FindCtf/GScaleSpect2D.cu \
+	./AreTomo/FeatAlign/GConvolve3D.cu \
+	./AreTomo/FeatAlign/GBandPass3D.cu \
+	./AreTomo/FeatAlign/GStructScore3D.cu \
+	./AreTomo/FeatAlign/GFindPeaks3D.cu \
 	./AreTomo/PatchAlign/GCommonArea.cu \
 	./AreTomo/PatchAlign/GExtractPatch.cu \
 	./AreTomo/PatchAlign/GGenXcfImage.cu \
@@ -241,6 +245,11 @@ SRCS = ./MaUtil/CParseArgs.cpp \
 	./AreTomo/ProjAlign/CParam.cpp \
 	./AreTomo/ProjAlign/CRemoveSpikes.cpp \
 	./AreTomo/ProjAlign/CProjAlignMain.cpp \
+	./AreTomo/FeatAlign/CFeatGeom.cpp \
+	./AreTomo/FeatAlign/CGenVolume.cpp \
+	./AreTomo/FeatAlign/CDetectFeatures3D.cpp \
+	./AreTomo/FeatAlign/CSaveFeatures.cpp \
+	./AreTomo/FeatAlign/CFeatAlignMain.cpp \
 	./AreTomo/PatchAlign/CDetectFeatures.cpp \
 	./AreTomo/PatchAlign/CFitPatchShifts.cpp \
 	./AreTomo/PatchAlign/CLocalAlign.cpp \

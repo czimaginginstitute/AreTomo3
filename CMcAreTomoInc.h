@@ -168,6 +168,7 @@ public:
 	int m_iOutImod;
 	float m_fDarkTol;
 	float m_afBadTiltRange[2];
+	int m_iRefineTilt;
 	bool m_bIntpCor;
 	int m_iCtfTileSize;
 	int m_aiCorrCTF[2];
@@ -194,6 +195,7 @@ public:
 	char m_acOutImodTag[32];
 	char m_acDarkTolTag[32];
 	char m_acBadTiltRangeTag[32];
+	char m_acRefineTiltTag[32];
 	char m_acBFactorTag[32];
 	char m_acIntpCorTag[32];
 	char m_acCorrCTFTag[32];

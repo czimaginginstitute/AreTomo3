@@ -279,6 +279,9 @@ void CAreTomo3Json::mAddAtInput(void)
         mAddKeyFloatPair(pAtInput->m_acBadTiltRangeTag + 1, 
 	   pAtInput->m_afBadTiltRange, 2, 10, bList, !bEnd);
 	//-----------------
+        mAddKeyIntPair(pAtInput->m_acRefineTiltTag + 1, 
+	   &(pAtInput->m_iRefineTilt), 1, 10, !bList, !bEnd);
+	//-----------------
         mAddKeyIntPair(pAtInput->m_acOutImodTag + 1, 
 	   &(pAtInput->m_iOutImod), 1, 10, !bList, !bEnd);
 	//-----------------
