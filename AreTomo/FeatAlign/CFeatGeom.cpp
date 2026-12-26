@@ -27,15 +27,15 @@ CFeatGeom::~CFeatGeom(void)
 }
 
 //--------------------------------------------------------------------
-// GBackProjWbp interpolates voxel x at x + 0.5 in the projection, so
-// half a voxel is added to x.
+// The volume is reconstructed by SART. GBackProj interpolates voxel x
+// at x in the projection of 0 degree. This differs from GBackProjWbp
+// that does it at x + 0.5.
 //--------------------------------------------------------------------
 void CFeatGeom::VoxToCent(float* pfVox, float* pfCent)
 {
 	for(int i=0; i<3; i++)
 	{	pfCent[i] = (pfVox[i] - m_aiVolSize[i] / 2) * m_afBinning[i];
 	}
-	pfCent[0] += (0.5f * m_afBinning[0]);
 }
 
 void CFeatGeom::CentToRaw(float* pfCent, float* pfRaw)

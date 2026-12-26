@@ -521,6 +521,8 @@ void CAreTomoMain::mRotAlign(void)
 //--------------------------------------------------------------------
 // 1. Detect 3D features in the volume reconstructed from the globally
 //    aligned tilt series. This is enabled by -RefineTilt.
+// 2. When the tilt angles are refined based on these features, the
+//    projection alignment is repeated with the new angles.
 //--------------------------------------------------------------------
 void CAreTomoMain::mFeatAlign(void)
 {
@@ -530,8 +532,9 @@ void CAreTomoMain::mFeatAlign(void)
 	MD::CTimeStamp* pTimeStamp = MD::CTimeStamp::GetInstance(m_iNthGpu);
 	pTimeStamp->Record("TomoAlignFeat3D:Start");
 	FeatAlign::CFeatAlignMain featAlignMain;
-	featAlignMain.DoIt(m_iNthGpu);
+	bool bNewTilts = featAlignMain.DoIt(m_iNthGpu);
 	pTimeStamp->Record("TomoAlignFeat3D:End");
+	if(bNewTilts) mProjAlign();
 }
 
 void CAreTomoMain::mPatchAlign(void)

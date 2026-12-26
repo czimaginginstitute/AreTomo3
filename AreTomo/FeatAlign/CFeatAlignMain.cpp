@@ -15,17 +15,14 @@ CFeatAlignMain::~CFeatAlignMain(void)
 //--------------------------------------------------------------------
 // 1. Generate a binned volume from the globally aligned tilt series
 //    and detect high-contrast 3D features in it.
-// 2. The volume and the features are saved for offline review. The
-//    alignment parameters are not changed.
+// 2. The volume and the features are saved for offline review.
+// 3. -RefineTilt 2: tilt angles are refined and saved for review, the
+//    alignment parameters are not changed. -RefineTilt 3: the refined
+//    angles are also applied if they pass the checks.
 //--------------------------------------------------------------------
-void CFeatAlignMain::DoIt(int iNthGpu)
+bool CFeatAlignMain::DoIt(int iNthGpu)
 {
 	CAtInput* pAtInput = CAtInput::GetInstance();
-	if(pAtInput->m_iRefineTilt > 1)
-	{	printf("GPU %d: tilt angle refinement is not implemented yet."
-		   " 3D features are detected and saved only.\n\n", iNthGpu);
-	}
-	//-----------------
 	CFeatGeom aGeom;
 	CGenVolume aGenVolume;
 	MD::CTiltSeries* pVol = aGenVolume.DoIt(iNthGpu, &aGeom);
@@ -34,7 +31,7 @@ void CFeatAlignMain::DoIt(int iNthGpu)
 	bool bDetected = aDetect.DoIt(pVol->GetImages(), &aGeom);
 	if(!bDetected)
 	{	delete pVol;
-		return;
+		return false;
 	}
 	if((int)aDetect.m_aFeatures.size() < FeatParam::iMinFeatures)
 	{	printf("Warning (GPU %d): only %d 3D features detected.\n\n",
@@ -45,4 +42,12 @@ void CFeatAlignMain::DoIt(int iNthGpu)
 	aSaveFeatures.DoIt(iNthGpu, &aGeom, aDetect.m_aFeatures,
 	   pVol->GetImages(), aDetect.GetScoreVol());
 	delete pVol;
+	if(pAtInput->m_iRefineTilt < 2) return false;
+	//-----------------
+	CRefineTilts aRefineTilts;
+	bool bGood = aRefineTilts.DoIt(iNthGpu, &aGeom, 
+	   aDetect.m_aFeatures, aGenVolume.GetAlnSeries());
+	if(!bGood || pAtInput->m_iRefineTilt < 3) return false;
+	aRefineTilts.Apply();
+	return true;
 }

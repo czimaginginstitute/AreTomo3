@@ -1,6 +1,7 @@
 #pragma once
 #include "../CAreTomoInc.h"
 #include "../MrcUtil/CMrcUtilFwd.h"
+#include "../../MaUtil/CMaUtilInc.h"
 #include <cuda.h>
 #include <cuda_runtime.h>
 #include <vector>
@@ -13,7 +14,7 @@ namespace McAreTomo::AreTomo::FeatAlign
 //-------------------------------------------------------------------
 namespace FeatParam
 {
-	const float fVolPixSize = 10.0f;   // pixel size of volume
+	const float fVolPixSize = 15.0f;   // pixel size of volume
 	const float fExtZ = 200.0f;        // extra z height, 100 A per side
 	const float fMinRes = 100.0f;  //60.0f;   // band-pass short period
 	const float fMaxRes = 1000.0f; //2000.0f; // band-pass long period
@@ -30,6 +31,22 @@ namespace FeatParam
 	const int iNumLayers = 3;
 	const int iMaxFeatures = 100;
 	const int iMinFeatures = 10;       // fewer triggers a warning
+}
+
+//-------------------------------------------------------------------
+// Parameters used in the refinement of tilt angles
+//-------------------------------------------------------------------
+namespace RefineParam
+{
+	const float fMaxCorr = 3.0f;    // limit of total correction in degree
+	const float fAngStep = 0.5f;
+	const float fMinGap = 0.1f;     // min degree between adjacent tilts
+	const float fMaxShift = 30.0f;  // limit of total shift in A
+	const float fBoxStep = 20.0f;   // max spacing of box samples in A
+	const int iMaxRounds = 6;
+	const float fTolerance = 0.1f;  // degree
+	const float fMinGain = 0.005f;  // min relative gain of the score
+	const int iMinTargets = 10;
 }
 
 //-------------------------------------------------------------------
@@ -73,6 +90,7 @@ struct CFeature3D
 	float m_afCent[3];
 	float m_afRaw[2];
 	float m_fScore;
+	float m_fDensity;  // mean in the box, negative if dark
 	float m_fIsotropy; // 0: straight edge, 1: same in all directions
 	int m_iCell;   // cell index in x-y grid
 	int m_iLayer;  // z layer index
@@ -118,6 +136,18 @@ public:
 };
 
 //-------------------------------------------------------------------
+// Set positive values of the band-passed volume to zero. The dense
+// features are dark, i.e. negative.
+//-------------------------------------------------------------------
+class GKeepDark3D
+{
+public:
+	GKeepDark3D(void);
+	~GKeepDark3D(void);
+	void DoIt(float* gfVol, int* piVolSize);
+};
+
+//-------------------------------------------------------------------
 // 1. Measure how well the structure around each voxel defines its
 //    position in the x-y plane. Gxx, Gyy, and Gxy are the Gaussian
 //    weighted averages of the products of the x and y slopes. The
@@ -125,7 +155,7 @@ public:
 //    slopes along the directions of most and least change.
 // 2. The smaller one is large only if the density changes in all
 //    directions. It is small in the background and on straight edges
-//    of any orientation. Dark and bright features count equally.
+//    of any orientation.
 // 3. On return gfVol has the smaller eigenvalue, gfBuf the ratio of
 //    the smaller to the larger one. ppfProds: 3 volume buffers.
 //-------------------------------------------------------------------
@@ -156,7 +186,7 @@ public:
 };
 
 //-------------------------------------------------------------------
-// Generate a binned WBP volume from the globally aligned tilt
+// Generate a binned SART volume from the globally aligned tilt
 // series. The volume is in xyz view.
 //-------------------------------------------------------------------
 class CGenVolume
@@ -164,8 +194,14 @@ class CGenVolume
 public:
 	CGenVolume(void);
 	~CGenVolume(void);
+	void Clean(void);
 	// Caller frees the returned volume.
 	MD::CTiltSeries* DoIt(int iNthGpu, CFeatGeom* pGeom);
+	// Aligned and binned tilt series, do not free.
+	MD::CTiltSeries* GetAlnSeries(void) { return m_pAlnSeries; }
+private:
+	void mCheckPositivity(MD::CTiltSeries* pVol);
+	MD::CTiltSeries* m_pAlnSeries;
 };
 
 class CDetectFeatures3D
@@ -183,6 +219,8 @@ public:
 	float** GetScoreVol(void) { return m_ppfScores; } // do not free
 private:
 	bool mCalcScores(float** ppfVol);
+	void mCalcDensity(float* gfVol, float* gfBuf1, float* gfBuf2);
+	void mGetSampleVals(float* pfVol, std::vector<float>& aVals);
 	float mCalcBackground(void);
 	void mFindCandidates(float* gfVol, float fMinVal);
 	void mRemoveNeighbors(void);
@@ -197,6 +235,7 @@ private:
 	CFeatGeom* m_pGeom;
 	float* m_pfScores;
 	float* m_pfIsotropy;
+	float* m_pfDensity;
 	float** m_ppfScores;
 };
 
@@ -219,11 +258,155 @@ private:
 	int m_iNthGpu;
 };
 
+//-------------------------------------------------------------------
+// 1. Back-project tilt images into the boxes centered at the targets
+//    and calculate the standard deviation (sigma) in each box.
+// 2. Target coordinates, shifts, and box sizes are in voxel. Targets
+//    are relative to the rotation center.
+//-------------------------------------------------------------------
+class GTargetSigma
+{
+public:
+	GTargetSigma(void);
+	~GTargetSigma(void);
+	void Clean(void);
+	// return false if GPU memory is insufficient
+	bool Setup
+	( int* piStkSize, float* pfTargets, int iNumTargets,
+	  int iHalf,    // box has 2 * iHalf + 1 samples in x, y, z
+	  int iStep,    // voxels between two samples
+	  int iMaxCands // max number of candidates in Scan
+	);
+	void SetImage
+	( int iTilt, float* pfImg, 
+	  float fMinPeriod, float fMaxPeriod // band-pass, in pixel
+	);
+	void ClearBoxes(void);
+	void AddProj
+	( int iTilt, float fTilt, float* pfShift, float fWeight
+	);
+	//-----------------------------------------------
+	// pfCands: tilt angle, x and y shift of each
+	// candidate. pfSigmas: iNumCands x iNumTargets,
+	// sigma of box * fBoxWeight + image * fImgWeight.
+	// The boxes are not changed.
+	//-----------------------------------------------
+	void Scan
+	( int iTilt, float* pfCands, int iNumCands,
+	  float fBoxWeight, float fImgWeight, float* pfSigmas
+	);
+private:
+	int m_aiStkSize[3];
+	int m_iNumTargets;
+	int m_iHalf;
+	int m_iStep;
+	int m_iVoxels;
+	int m_iMaxCands;
+	float* m_gfImgs;
+	float* m_gfTargets;
+	float* m_gfBoxes;
+	float4* m_gCands;
+	float* m_gfSigmas;
+	MU::CCufft2D m_aForwardFFT;
+	MU::CCufft2D m_aInverseFFT;
+};
+
+//-------------------------------------------------------------------
+// Combine the measured angle corrections of all tilts using the
+// squared-exponential covariance between tilts.
+//-------------------------------------------------------------------
+class CTiltPrior
+{
+public:
+	CTiltPrior(void);
+	~CTiltPrior(void);
+	void DoIt
+	( std::vector<float>& aTilts, std::vector<float>& aMeasured,
+	  std::vector<float>& aVars, int iRefTilt,
+	  std::vector<float>& aResults
+	);
+	float m_fSmooth; // degree, size of the smooth part
+	float m_fRange;  // degree, range of the smooth part
+	float m_fIndep;  // degree, size of the independent part
+	static int Limit
+	( std::vector<float>& aTilts, std::vector<float>& aVars,
+	  int iRefTilt, std::vector<float>& aCorrs
+	);
+private:
+	double mCalcCov(int i, int j, double dS, double dL, double dR);
+	double mCalcLikelihood
+	( double dS, double dL, double dR, std::vector<double>& aWeights
+	);
+	std::vector<double> m_aTilts; // without the reference
+	std::vector<double> m_aMeas;
+	std::vector<double> m_aVars;
+	double m_dRefTilt;
+};
+
+class CRefineTilts
+{
+public:
+	CRefineTilts(void);
+	~CRefineTilts(void);
+	bool DoIt
+	( int iNthGpu, CFeatGeom* pGeom,
+	  std::vector<CFeature3D>& aFeatures, 
+	  MD::CTiltSeries* pAlnSeries
+	);
+	void Apply(void); // update CAlignParam
+private:
+	bool mSetup
+	( std::vector<CFeature3D>& aFeatures, MD::CTiltSeries* pAlnSeries
+	);
+	void mBuildBoxes(void);
+	float mCalcScore(void);
+	void mAssignHalves(void);
+	void mCalcSelfPart(void);
+	float mDoRound(void);
+	void mScanTilt
+	( int iTilt, bool bScanAngle, float* pfCorr, 
+	  float* pfVar, float* pfHalfErr, float* pfShifts
+	);
+	int mFindPeak(std::vector<double>& aScores, float* pfFrac);
+	void mRemoveTrend(void);
+	void mRefineShifts(void);
+	bool mCheckResults(void);
+	void mSaveCsv(void);
+	//-----------------
+	CFeatGeom* m_pGeom;
+	GTargetSigma m_aGSigma;
+	CTiltPrior m_aPrior;
+	int m_iNthGpu;
+	int m_iNumTilts;
+	int m_iNumTargets;
+	int m_iRefTilt;
+	int m_iAngs;
+	int m_iShifts;
+	int m_iMaxShift; // voxel
+	int m_iRounds;
+	int m_iAtLimit;  // tilts measured at the limit of correction
+	int m_iReordered; // tilts moved to keep the order
+	bool m_bGood;
+	std::vector<float> m_aTilts;    // before refinement
+	std::vector<float> m_aCorrs;
+	std::vector<float> m_aMeas;
+	std::vector<float> m_aVars;
+	std::vector<float> m_aHalfErrs;
+	std::vector<float> m_aShifts;   // x, y in voxel
+	std::vector<float> m_aSigmas;
+	std::vector<int> m_aHalves;
+	float m_afScores[2];
+	float m_fGain;   // relative gain of the score
+	float m_fTrend;
+	float m_fSelfPart;
+	char m_acResult[128];
+};
+
 class CFeatAlignMain
 {
 public:
 	CFeatAlignMain(void);
 	~CFeatAlignMain(void);
-	void DoIt(int iNthGpu);
+	bool DoIt(int iNthGpu); // true if tilt angles are changed
 };
 }

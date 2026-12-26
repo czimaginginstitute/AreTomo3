@@ -94,21 +94,24 @@ void CSaveFeatures::mSaveCsv(std::vector<CFeature3D>& aFeatures)
 	fprintf(pFile, "# X Y Z: unbinned pixel from rotation center, "
 	   "projected as U = X * cos(tilt) + Z * sin(tilt)\n");
 	fprintf(pFile, "# RawX RawY: 0-based pixel in raw image RefSection\n");
-	fprintf(pFile, "# Score: strength of x-y structure in the box, "
+	fprintf(pFile, "# Score: strength of dark x-y structure in the box, "
 	   "1 is typical background\n");
 	fprintf(pFile, "# Isotropy: 0 for a straight edge, 1 for the same "
 	   "structure in all x-y directions\n");
+	fprintf(pFile, "# Density: mean of the band-passed density in the "
+	   "box in std, negative if darker than surroundings\n");
 	fprintf(pFile, "ID,VoxX,VoxY,VoxZ,X,Y,Z,RawX,RawY,"
-	   "Score,Isotropy,Cell,Layer\n");
+	   "Score,Isotropy,Density,Cell,Layer\n");
 	//-----------------
 	for(size_t i=0; i<aFeatures.size(); i++)
 	{	CFeature3D& aF = aFeatures[i];
 		fprintf(pFile, "%d,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,"
-		   "%.1f,%.1f,%.2f,%.2f,%d,%d\n", (int)i + 1,
+		   "%.1f,%.1f,%.2f,%.2f,%.2f,%d,%d\n", (int)i + 1,
 		   aF.m_afVox[0], aF.m_afVox[1], aF.m_afVox[2],
 		   aF.m_afCent[0], aF.m_afCent[1], aF.m_afCent[2],
 		   aF.m_afRaw[0], aF.m_afRaw[1], aF.m_fScore,
-		   aF.m_fIsotropy, aF.m_iCell, aF.m_iLayer);
+		   aF.m_fIsotropy, aF.m_fDensity,
+		   aF.m_iCell, aF.m_iLayer);
 	}
 	fclose(pFile);
 	printf("GPU %d: 3D features saved: %s\n\n", m_iNthGpu, acFile);

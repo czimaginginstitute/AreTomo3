@@ -61,6 +61,31 @@ static __global__ void mGEigenvalues
 	gfIsotropy[i] = (fMax > 0.0f) ? fMin / fMax : 0.0f;
 }
 
+static __global__ void mGKeepDark(float* gfVol, int iSizeX)
+{
+	int x = blockIdx.x * blockDim.x + threadIdx.x;
+	if(x >= iSizeX) return;
+	size_t i = ((size_t)blockIdx.z * gridDim.y + blockIdx.y) * iSizeX + x;
+	gfVol[i] = fminf(gfVol[i], 0.0f);
+}
+
+GKeepDark3D::GKeepDark3D(void)
+{
+}
+
+GKeepDark3D::~GKeepDark3D(void)
+{
+}
+
+void GKeepDark3D::DoIt(float* gfVol, int* piVolSize)
+{
+	dim3 aBlockDim(128, 1, 1);
+	dim3 aGridDim((piVolSize[0] + aBlockDim.x - 1) / aBlockDim.x,
+	   piVolSize[1], piVolSize[2]);
+	mGKeepDark<<<aGridDim, aBlockDim>>>(gfVol, piVolSize[0]);
+	cudaDeviceSynchronize();
+}
+
 GStructScore3D::GStructScore3D(void)
 {
 }

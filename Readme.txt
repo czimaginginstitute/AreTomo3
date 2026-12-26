@@ -847,6 +847,15 @@ AreTomo3 2.3.9 [12-21-2026]
       (input of IMOD point2model). This is for reviewing the features only.
       The alignment is not changed. Up to 100 features are selected evenly
       across the field of view and the thickness. The score measures how well
-      the structure in a 320 A box defines its position in both x and y. It
-      does not depend on the size, shape, or contrast sign of particles, and
-      is low on straight edges and membranes.
+      the dark structure in a 320 A box defines its position in both x and
+      y. It does not depend on the size or shape of particles, and is low on
+      straight edges and membranes. The volume is reconstructed by SART at
+      15 A to have positive voxels.
+   2) -RefineTilt 2 refines the tilt angles by maximizing the sum of the
+      standard deviations of the 3D densities around the features. The angle
+      corrections of adjacent tilts are linked by a squared-exponential
+      covariance plus an independent part for each tilt image. The result is
+      saved in *_TiltRefine.csv and the alignment is not changed.
+      -RefineTilt 3 also applies the refined angles if the sum increases
+      by at least 0.5%. Corrections are limited to +/-3 degrees and shifts
+      to +/-30 A. The order of the tilt angles is kept.

@@ -198,8 +198,11 @@ void CAtInput::ShowTags(void)
 	   "      alignment. The intermediate volume and the feature\n"
 	   "      coordinates are saved in the output directory with\n"
 	   "      _Feat3D in file names. Alignment is not changed.\n"
-	   "   3. 2: reserved for refining tilt angles based on these\n"
-	   "      features. Not implemented yet, same as 1.\n\n");
+	   "   3. 2: also refine tilt angles based on these features.\n"
+	   "      The result is saved in _TiltRefine.csv for review.\n"
+	   "      Alignment is not changed.\n"
+	   "   4. 3: same as 2, and the refined angles are used in the\n"
+	   "      alignment and reconstruction if they pass checks.\n\n");
 	//-----------------
 	printf("%-10s\n", m_acOutXFTag);
 	printf("   1. When set by giving no-zero value, IMOD compatible\n"

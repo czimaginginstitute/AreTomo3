@@ -25,6 +25,7 @@ CDetectFeatures3D::CDetectFeatures3D(void)
 	m_pGeom = 0L;
 	m_pfScores = 0L;
 	m_pfIsotropy = 0L;
+	m_pfDensity = 0L;
 	m_ppfScores = 0L;
 }
 
@@ -37,9 +38,11 @@ void CDetectFeatures3D::Clean(void)
 {
 	if(m_pfScores != 0L) delete[] m_pfScores;
 	if(m_pfIsotropy != 0L) delete[] m_pfIsotropy;
+	if(m_pfDensity != 0L) delete[] m_pfDensity;
 	if(m_ppfScores != 0L) delete[] m_ppfScores;
 	m_pfScores = 0L;
 	m_pfIsotropy = 0L;
+	m_pfDensity = 0L;
 	m_ppfScores = 0L;
 	m_aFeatures.clear();
 }
@@ -97,6 +100,13 @@ bool CDetectFeatures3D::mCalcScores(float** ppfVol)
 	aGBandPass.DoIt(gfVol, gfBuf1, piSize, 
 	   FeatParam::fMinRes / fPixSize,
 	   FeatParam::fMaxRes / fPixSize, gfScores);
+	//-----------------------------------------------
+	// High-contrast features have low intensities.
+	// Only the dark density is used in the scoring.
+	//-----------------------------------------------
+	mCalcDensity(gfScores, gfVol, gfBuf1);
+	GKeepDark3D aGKeepDark;
+	aGKeepDark.DoIt(gfScores, piSize);
 	//-----------------
 	// gfScores: smaller eigenvalue, gfBuf1: isotropy
 	//-----------------
@@ -130,26 +140,80 @@ bool CDetectFeatures3D::mCalcScores(float** ppfVol)
 }
 
 //--------------------------------------------------------------------
-// Median score in the sample, excluding the x-y borders. Every 4th
-// voxel in x and y is used.
+// Average density of the band-passed volume in the box of each voxel,
+// in units of its std in the sample. Dark features are negative.
 //--------------------------------------------------------------------
-float CDetectFeatures3D::mCalcBackground(void)
-{
-	int* piSize = m_pGeom->m_aiVolSize;
+void CDetectFeatures3D::mCalcDensity
+(	float* gfVol, 
+	float* gfBuf1, 
+	float* gfBuf2
+)
+{	int* piSize = m_pGeom->m_aiVolSize;
+	size_t tVoxels = (size_t)piSize[0] * piSize[1] * piSize[2];
+	float fBox = FeatParam::fBoxSize / m_pGeom->m_fVolPixSize;
+	//-----------------------------------------------
+	// Same weights as in the calculation of scores
+	//-----------------------------------------------
+	GConvolve3D aGConvolve;
+	aGConvolve.SetSize(piSize);
+	aGConvolve.SetGaussian(fBox * 0.25f);
+	aGConvolve.DoIt(gfVol, gfBuf1, 0);
+	aGConvolve.DoIt(gfBuf1, gfBuf2, 1);
+	aGConvolve.SetGaussian(fBox * 0.125f);
+	aGConvolve.DoIt(gfBuf2, gfBuf1, 2);
+	m_pfDensity = new float[tVoxels];
+	cudaMemcpy(m_pfDensity, gfBuf1, sizeof(float) * tVoxels, 
+	   cudaMemcpyDefault);
+	//-----------------
+	std::vector<float> aVals;
+	mGetSampleVals(m_pfDensity, aVals);
+	if(aVals.empty()) return;
+	double dSum = 0.0, dSum2 = 0.0;
+	for(size_t i=0; i<aVals.size(); i++)
+	{	dSum += aVals[i];
+		dSum2 += (double)aVals[i] * aVals[i];
+	}
+	dSum /= aVals.size();
+	double dVar = dSum2 / aVals.size() - dSum * dSum;
+	if(dVar <= 0) return;
+	float fScale = (float)(1.0 / sqrt(dVar));
+	for(size_t i=0; i<tVoxels; i++) m_pfDensity[i] *= fScale;
+}
+
+//--------------------------------------------------------------------
+// Voxels in the sample, excluding the x-y borders. Every 4th voxel in
+// x and y is used.
+//--------------------------------------------------------------------
+void CDetectFeatures3D::mGetSampleVals
+(	float* pfVol, 
+	std::vector<float>& aVals
+)
+{	int* piSize = m_pGeom->m_aiVolSize;
+	size_t tPixels = (size_t)piSize[0] * piSize[1];
 	int iHalfBox = (int)(FeatParam::fBoxSize * 0.5f
 	   / m_pGeom->m_fVolPixSize + 0.5f);
-	std::vector<float> aVals;
+	aVals.clear();
 	for(int z=0; z<piSize[2]; z++)
 	{	float afVox[] = {0.0f, 0.0f, (float)z}, afCent[3] = {0.0f};
 		m_pGeom->VoxToCent(afVox, afCent);
 		if(afCent[2] < m_pGeom->m_afSlab[0]) continue;
 		if(afCent[2] > m_pGeom->m_afSlab[1]) continue;
+		float* pfSec = pfVol + z * tPixels;
 		for(int y=iHalfBox; y<piSize[1]-iHalfBox; y+=4)
 		{	for(int x=iHalfBox; x<piSize[0]-iHalfBox; x+=4)
-			{	aVals.push_back(mGetScore(x, y, z));
+			{	aVals.push_back(pfSec[y * piSize[0] + x]);
 			}
 		}
 	}
+}
+
+//--------------------------------------------------------------------
+// Median score in the sample.
+//--------------------------------------------------------------------
+float CDetectFeatures3D::mCalcBackground(void)
+{
+	std::vector<float> aVals;
+	mGetSampleVals(m_pfScores, aVals);
 	if(aVals.empty()) return 0.0f;
 	size_t tHalf = aVals.size() / 2;
 	std::nth_element(aVals.begin(), aVals.begin() + tHalf, aVals.end());
@@ -198,6 +262,7 @@ bool CDetectFeatures3D::mGenFeature(int iPeak, CFeature3D* pFeature)
 	}
 	pFeature->m_fScore = mGetScore(aiVox[0], aiVox[1], aiVox[2]);
 	pFeature->m_fIsotropy = m_pfIsotropy[iPeak];
+	pFeature->m_fDensity = m_pfDensity[iPeak];
 	//-----------------
 	m_pGeom->VoxToCent(pFeature->m_afVox, pFeature->m_afCent);
 	if(pFeature->m_afCent[2] < m_pGeom->m_afSlab[0]) return false;
