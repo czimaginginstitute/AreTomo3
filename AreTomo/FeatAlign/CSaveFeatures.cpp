@@ -8,6 +8,7 @@ using namespace McAreTomo::AreTomo::FeatAlign;
 CSaveFeatures::CSaveFeatures(void)
 {
 	m_pGeom = 0L;
+	m_pSelect = 0L;
 	m_iNthGpu = 0;
 }
 
@@ -19,12 +20,15 @@ void CSaveFeatures::DoIt
 (	int iNthGpu, 
 	CFeatGeom* pGeom,
 	std::vector<CFeature3D>& aFeatures,
+	CSelectTargets* pSelect,
 	float** ppfVol, 
 	float** ppfScores
 )
 {	m_iNthGpu = iNthGpu;
 	m_pGeom = pGeom;
+	m_pSelect = pSelect;
 	//-----------------------------------------------
+	// Nothing is saved if -TmpDir is not given.
 	// File names do not end with _Vol.mrc to avoid
 	// being taken as final tomograms.
 	//-----------------------------------------------
@@ -34,19 +38,17 @@ void CSaveFeatures::DoIt
 	mSavePoints(aFeatures);
 }
 
-void CSaveFeatures::mGenFileName(const char* pcSuffix, char* pcFile)
+bool CSaveFeatures::mGenFileName(const char* pcSuffix, char* pcFile)
 {
 	CInput* pInput = CInput::GetInstance();
 	MD::CTsPackage* pTsPkg = MD::CTsPackage::GetInstance(m_iNthGpu);
-	strcpy(pcFile, pInput->m_acOutDir);
-	strcat(pcFile, pTsPkg->m_acMrcMain);
-	strcat(pcFile, pcSuffix);
+	return pInput->GenTmpFile(pTsPkg->m_acMrcMain, pcSuffix, pcFile);
 }
 
 void CSaveFeatures::mSaveVol(const char* pcSuffix, float** ppfVol)
 {
 	char acFile[512] = {'\0'};
-	mGenFileName(pcSuffix, acFile);
+	if(!mGenFileName(pcSuffix, acFile)) return;
 	//-----------------
 	Mrc::CSaveMrc saveMrc;
 	if(!saveMrc.OpenFile(acFile))
@@ -65,7 +67,7 @@ void CSaveFeatures::mSaveVol(const char* pcSuffix, float** ppfVol)
 void CSaveFeatures::mSaveCsv(std::vector<CFeature3D>& aFeatures)
 {
 	char acFile[512] = {'\0'};
-	mGenFileName("_Feat3D.csv", acFile);
+	if(!mGenFileName("_Feat3D.csv", acFile)) return;
 	FILE* pFile = fopen(acFile, "wt");
 	if(pFile == 0L)
 	{	printf("Warning: unable to open %s\n\n", acFile);
@@ -90,6 +92,12 @@ void CSaveFeatures::mSaveCsv(std::vector<CFeature3D>& aFeatures)
 	   pG->m_afSlab[0], pG->m_afSlab[1]);
 	fprintf(pFile, "# EdgeMargin = %.2f (fraction of x and y sizes, "
 	   "volume and raw image)\n", FeatParam::fEdgeMargin);
+	fprintf(pFile, "# BoxSize(A) = %.0f\n", FeatParam::fBoxSize);
+	fprintf(pFile, "# Background = %.4f %.4f (mean and std of Sigma with "
+	   "random shifts, 0 if not measured)\n", 
+	   m_pSelect->m_fMean, m_pSelect->m_fStd);
+	fprintf(pFile, "# MinSignif = %.2f (threshold of Signif)\n", 
+	   FeatParam::fMinSignif);
 	fprintf(pFile, "# VoxX VoxY VoxZ: 0-based index in _Feat3D.mrc\n");
 	fprintf(pFile, "# X Y Z: unbinned pixel from rotation center, "
 	   "projected as U = X * cos(tilt) + Z * sin(tilt)\n");
@@ -100,17 +108,22 @@ void CSaveFeatures::mSaveCsv(std::vector<CFeature3D>& aFeatures)
 	   "structure in all x-y directions\n");
 	fprintf(pFile, "# Density: mean of the band-passed density in the "
 	   "box in std, negative if darker than surroundings\n");
+	fprintf(pFile, "# Sigma: std of the density in the box "
+	   "back-projected from all tilt images\n");
+	fprintf(pFile, "# Signif: (Sigma - background mean) / background "
+	   "std\n");
 	fprintf(pFile, "ID,VoxX,VoxY,VoxZ,X,Y,Z,RawX,RawY,"
-	   "Score,Isotropy,Density,Cell,Layer\n");
+	   "Score,Isotropy,Density,Sigma,Signif,Cell,Layer\n");
 	//-----------------
 	for(size_t i=0; i<aFeatures.size(); i++)
 	{	CFeature3D& aF = aFeatures[i];
 		fprintf(pFile, "%d,%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,"
-		   "%.1f,%.1f,%.2f,%.2f,%.2f,%d,%d\n", (int)i + 1,
+		   "%.1f,%.1f,%.2f,%.2f,%.2f,%.4f,%.2f,%d,%d\n", (int)i + 1,
 		   aF.m_afVox[0], aF.m_afVox[1], aF.m_afVox[2],
 		   aF.m_afCent[0], aF.m_afCent[1], aF.m_afCent[2],
 		   aF.m_afRaw[0], aF.m_afRaw[1], aF.m_fScore,
 		   aF.m_fIsotropy, aF.m_fDensity,
+		   aF.m_fSigma, aF.m_fSignif,
 		   aF.m_iCell, aF.m_iLayer);
 	}
 	fclose(pFile);
@@ -124,7 +137,7 @@ void CSaveFeatures::mSaveCsv(std::vector<CFeature3D>& aFeatures)
 void CSaveFeatures::mSavePoints(std::vector<CFeature3D>& aFeatures)
 {
 	char acFile[512] = {'\0'};
-	mGenFileName("_Feat3D.txt", acFile);
+	if(!mGenFileName("_Feat3D.txt", acFile)) return;
 	FILE* pFile = fopen(acFile, "wt");
 	if(pFile == 0L) return;
 	for(size_t i=0; i<aFeatures.size(); i++)

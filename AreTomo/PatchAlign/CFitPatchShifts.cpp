@@ -1,25 +1,27 @@
 #include "CPatchAlignInc.h"
 #include "../CAreTomoInc.h"
 #include "../MrcUtil/CMrcUtilInc.h"
-#include <Util/Util_LinEqs.h>
 #include <memory.h>
 #include <math.h>
 #include <stdio.h>
 
 using namespace McAreTomo::AreTomo::PatchAlign;
 
-static float s_fD2R = 0.01745f;
-static float s_fR2D = 57.2958f;
+static float s_fD2R = 0.01745329f;
 
+//--------------------------------------------------------------------
+// 1. The measured positions of each target minus its positions
+//    projected from the 3D coordinates and minus the global shifts
+//    are the residual local shifts.
+// 2. The matching may follow the sample at a different z height than
+//    the target. The shifts induced by this difference are fitted for
+//    each target and are not included in the local shifts.
+//--------------------------------------------------------------------
 CFitPatchShifts::CFitPatchShifts(void)
 {
-	// ------------------------------------------------------------------
-	// Locations of each patch at each tilt angle. U and V are horizontal
-	// and vertical axes on image plane, respectively.
-	// -----------------------------------------------
 	m_pfMeasuredUs = 0L;
-	m_pfCosTilts = 0L; // cosine of tilt angles
-	m_pfCosRots = 0L; // refined rotation of each projection
+	m_pfMeasuredVs = 0L;
+	m_pbOutsides = 0L;
 }
 
 CFitPatchShifts::~CFitPatchShifts(void)
@@ -30,65 +32,84 @@ CFitPatchShifts::~CFitPatchShifts(void)
 void CFitPatchShifts::Clean(void)
 {
 	if(m_pfMeasuredUs != 0L) delete[] m_pfMeasuredUs;
-	if(m_pfCosTilts != 0L) delete[] m_pfCosTilts;
-	if(m_pfCosRots != 0L) delete[] m_pfCosRots;
+	if(m_pbOutsides != 0L) delete[] m_pbOutsides;
 	m_pfMeasuredUs = 0L;
-	m_pfCosTilts = 0L;
-	m_pfCosRots = 0L;
+	m_pfMeasuredVs = 0L;
+	m_pbOutsides = 0L;
 }
 
 void CFitPatchShifts::Setup
 (	MAM::CAlignParam* pFullParam,
-	int iNumPatches
+	CPatchTargets* pPatchTargets
 )
 {	this->Clean();
 	//------------
 	m_pFullParam = pFullParam;
-	m_iNumPatches = iNumPatches;
+	m_pPatchTargets = pPatchTargets;
+	m_iNumPatches = m_pPatchTargets->m_iNumTgts;
 	m_iNumTilts = m_pFullParam->m_iNumFrames;
-	m_iZeroTilt = m_pFullParam->GetFrameIdxFromTilt(0.0f);
-	//----------------------------------------------------
+	//-----------------
 	int iSize = m_iNumPatches * m_iNumTilts;
-	m_pfMeasuredUs = new float[iSize * 3];
+	m_pfMeasuredUs = new float[iSize * 2];
 	m_pfMeasuredVs = m_pfMeasuredUs + iSize;
-	//--------------------------------------
-	m_pfCosTilts = new float[m_iNumTilts * 2];
-	m_pfSinTilts = m_pfCosTilts + m_iNumTilts;
-	float* pfTilts = m_pFullParam->GetTilts(false);
-	for(int i=0; i<m_iNumTilts; i++)
-	{	double dTilt = pfTilts[i] * s_fD2R;
-		m_pfCosTilts[i] = (float)cos(dTilt);
-		m_pfSinTilts[i] = (float)sin(dTilt);
-	}
-	//------------------------------------------
-	m_pfCosRots = new float[m_iNumTilts * 3];
-	m_pfSinRots = m_pfCosRots + m_iNumTilts;
-	m_pfDeltaRots = m_pfCosRots + m_iNumTilts * 2;
+	m_pbOutsides = new bool[iSize];
 }
 
-float CFitPatchShifts::DoIt
+void CFitPatchShifts::DoIt
 (	MAM::CPatchShifts* pPatchShifts,
 	MAM::CLocalAlignParam* pLocalParam
 )
 {	printf("Fit local motion.\n");
 	m_pPatchShifts = pPatchShifts;
 	m_pLocalParam = pLocalParam;
-	//--------------------------
+	//-----------------
 	m_pPatchShifts->GetPatShifts(m_pfMeasuredUs, m_pfMeasuredVs);
-	//------------------------------------------------------
-	memset(m_pfDeltaRots, 0, sizeof(float) * m_iNumTilts);
 	mCalcLocalShifts();
-	return m_fErr;
+	mSetResults();
+	printf("\n");
 }
 
-void CFitPatchShifts::mCalcSinCosRots(void)
+//--------------------------------------------------------------------
+// Shifts measured on the images that do not contain the target are
+// not used.
+//--------------------------------------------------------------------
+void CFitPatchShifts::mFindOutsides(void)
 {
-	for(int i=0; i<m_iNumTilts; i++)
-	{	float fTiltAxis = m_pFullParam->GetTiltAxis(i);
-		float fRot = fTiltAxis * s_fD2R;
-		m_pfCosRots[i] = (float)cos(fRot);
-		m_pfSinRots[i] = (float)sin(fRot);
-        }
+	for(int p=0; p<m_iNumPatches; p++)
+	{	for(int t=0; t<m_iNumTilts; t++)
+		{	m_pbOutsides[p * m_iNumTilts + t] =
+			   !m_pPatchTargets->bInImage(p, t, m_pFullParam);
+		}
+	}
+}
+
+void CFitPatchShifts::mCalcLocalShifts(void)
+{
+	int iBytes = m_iNumTilts * m_iNumPatches * sizeof(bool);
+	bool* pbBadShifts = m_pPatchShifts->m_pbBadShifts;
+	mFindOutsides();
+	memcpy(pbBadShifts, m_pbOutsides, iBytes);
+	mCalcZs();
+	for(int p=0; p<m_iNumPatches; p++)
+	{	mCalcPatchLocalShifts(p);
+	}
+	//-----------------
+	for(int iter=0; iter<10; iter++)
+	{	mFindOutsides(); // targets are moved by the fitting
+		memcpy(pbBadShifts, m_pbOutsides, iBytes);
+		for(int t=0; t<m_iNumTilts; t++)
+		{	mScreenTiltLocalShifts(t);
+		}
+		for(int p=0; p<m_iNumPatches; p++)
+		{	mScreenPatchLocalShifts(p);
+		}
+		//----------------
+		float fErrZ = mCalcZs();
+		for(int p=0; p<m_iNumPatches; p++)
+		{	mCalcPatchLocalShifts(p);
+		}
+		if(fErrZ < 1.0f) break;
+	}
 }
 
 float CFitPatchShifts::mCalcZs(void)
@@ -101,171 +122,78 @@ float CFitPatchShifts::mCalcZs(void)
 	return fMaxErr;
 }
 
+//--------------------------------------------------------------------
+// 1. Least-squares fit of the residual shifts perpendicular to the
+//    tilt axis by dX * cos(tilt) + dZ * sin(tilt), where 
+//    dX = -dZ * tan(refTilt) since the position in the reference image
+//    is fixed. See CPatchTargets::AddDeltaZ.
+// 2. Return the change of z in pixel. The residuals are relative to
+//    the current z, hence the fitted value is added to m_fDeltaZ.
+//--------------------------------------------------------------------
 float CFitPatchShifts::mCalcPatchZ(int iPatch)
 {	
 	int iOffset = iPatch * m_iNumTilts;
 	bool* pbBadShifts = m_pPatchShifts->m_pbBadShifts;	
-	//------------------------------------------------
-	float afPatCent[3] = {0.0f};
-	m_pPatchShifts->GetRotCenter(iPatch, afPatCent);
-	//----------------------------------------------
-	double dSumSin2 = 0, dSumSinCos = 0;
-	double dSumTop = 0.0;
-	float afGlobalShift[2] = {0.0f};
-	//------------------------------
+	float afUV[2] = {0.0f}, afGlobalShift[2] = {0.0f};
+	double dSumB2 = 0.0, dSumTop = 0.0;
+	int iRefFrm = m_pFullParam->GetRefFrame();
+	double dTanRef = tan(m_pFullParam->GetTilt(iRefFrm) * s_fD2R);
+	//-----------------
 	for(int t=0; t<m_iNumTilts; t++)
 	{	int i = iOffset + t;
 		if(pbBadShifts[i]) continue;
-		//--------------------------
-		float fSin2 = m_pfSinTilts[t] * m_pfSinTilts[t];
-		float fSinCos = m_pfSinTilts[t] * m_pfCosTilts[t];
-		dSumSin2 += fSin2;
-		dSumSinCos += fSinCos;
-		//--------------------
+		//----------------
+		m_pPatchTargets->Project(iPatch, t, m_pFullParam, afUV);
 		m_pFullParam->GetShift(t, afGlobalShift);
-		float fResU = m_pfMeasuredUs[i] - afGlobalShift[0];
-		float fResV = m_pfMeasuredVs[i] - afGlobalShift[1];
-		dSumTop += (fResU * m_pfCosRots[t]
-		   + fResV * m_pfSinRots[t]) * m_pfSinTilts[t];
+		float fResU = m_pfMeasuredUs[i] - afGlobalShift[0] - afUV[0];
+		float fResV = m_pfMeasuredVs[i] - afGlobalShift[1] - afUV[1];
+		//----------------
+		double dRot = m_pFullParam->GetTiltAxis(t) * s_fD2R;
+		double dTilt = m_pFullParam->GetTilt(t) * s_fD2R;
+		double dB = sin(dTilt) - dTanRef * cos(dTilt);
+		dSumTop += (fResU * cos(dRot) + fResV * sin(dRot)) * dB;
+		dSumB2 += dB * dB;
 	}
-	dSumTop = afPatCent[0] * dSumSinCos - dSumTop;
-	float fZ = (float)(dSumTop / (dSumSin2 + 1e-30));
-	//-----------------------------------------------
-	m_pPatchShifts->SetRotCenterZ(iPatch, fZ);
-	//----------------------------------------	
-	double dErr = fabs(fZ - afPatCent[2]);
-	return (float)dErr;	
-}
-
-float CFitPatchShifts::mRefineTiltAxis(void)
-{
-	CAtInput* pInput = CAtInput::GetInstance();
-	if(pInput->m_afTiltAxis[1] < 0) return 0.0f;	
-	//---------------------------
-	float fMinDelta = 0.0f;
-	float fMinErr = (float)1e30;
-	for(int i=-100; i<=100; i++)
-	{	float fDelta = i * 0.05f; 
-		float fErr = mCalcTiltAxis(fDelta);
-		if(fErr < fMinErr)
-		{	fMinErr = fErr;
-			fMinDelta = fDelta;
-		}
-	}
-	//---------------------------
-	float fOldTiltAxis = m_pFullParam->GetTiltAxis(0);
-	float fNewTiltAxis = fOldTiltAxis + fMinDelta;
-	m_pFullParam->SetTiltAxisAll(fNewTiltAxis);
-	//---------------------------
-	for(int i=0; i<m_iNumPatches; i++)
-	{	MAM::CAlignParam* pAlignParam = 
-		   m_pPatchShifts->GetAlignParam(i);
-		pAlignParam->SetTiltAxisAll(fNewTiltAxis);
-	}
-	return fMinDelta;
-}
-
-float CFitPatchShifts::mCalcTiltAxis(float fDelta)
-{
-	float fTiltAxis = m_pFullParam->GetTiltAxis(0);
-	fTiltAxis = (fTiltAxis + fDelta) * s_fD2R;
-	float fCosTA = (float)cos(fTiltAxis);
-	float fSinTA = (float)sin(fTiltAxis);
-	float fCosDT = (float)cos(fDelta * s_fD2R);
-	float fSinDT = (float)sin(fDelta * s_fD2R);
-	//-----------------------------------------
-	bool* pbBadShifts = m_pPatchShifts->m_pbBadShifts;
-	float afGlobalS[2] = {0.0f}, afPatchS[2] = {0.0f};
-	float afPatCent[3] = {0.0f};
-	double dError = 0.0;
-	int iCount = 0;
-	//------------------
-	for(int p=0; p<m_iNumPatches; p++)
-	{	m_pPatchShifts->GetRotCenter(p, afPatCent);
-		float fPatX = afPatCent[0] * fCosDT + afPatCent[1] * fSinDT;
-		float fPatY = afPatCent[1] * fCosDT - afPatCent[0] * fSinDT;
-		for(int t=0; t<m_iNumTilts; t++)
-		{	int i = t * m_iNumPatches + p;
-			int j = p * m_iNumTilts + t;
-			if(m_pPatchShifts->m_pbBadShifts[j]) continue;
-			//--------------------------------------------
-			m_pFullParam->GetShift(t, afGlobalS);
-			m_pPatchShifts->GetShift(p, t, afPatchS);
-			afPatchS[0] -= afGlobalS[0];
-			afPatchS[1] -= afGlobalS[1];
-			//--------------------------
-			float fX = afPatCent[0] * m_pfCosTilts[t]
-			   - afPatCent[2] * m_pfSinTilts[t];
-			float fU = fX * fCosTA - fPatY * fSinTA;
-			float fV = fX * fSinTA + fPatY * fCosTA;
-			fU -= afPatchS[0];
-			fV -= afPatchS[1];
-			double dS = sqrtf(fU * fU + fV * fV);
-			//if(dS > 100) continue;
-			dError += dS;
-			iCount += 1;
-		}
-	}
-	float fErr = (float)(dError / (iCount + 1e-30));
-	return fErr;
-}
-
-void CFitPatchShifts::mCalcLocalShifts(void)
-{
-	mCalcSinCosRots();
-	float fErrZ = mCalcZs();
-	//----------------------
-	for(int p=0; p<m_iNumPatches; p++)
-	{	mCalcPatchLocalShifts(p);
-	}
-	//-------------------------------
-	int iSize = m_iNumTilts * m_iNumPatches;
-	for(int iter=0; iter<10; iter++)
-	{	memset(m_pPatchShifts->m_pbBadShifts, 0, sizeof(bool) * iSize);
-		for(int t=0; t<m_iNumTilts; t++)
-		{	mScreenTiltLocalShifts(t);
-		}
-		for(int p=0; p<m_iNumPatches; p++)
-		{	mScreenPatchLocalShifts(p);
-		}
-		//--------------------------------
-		fErrZ = mCalcZs();
-		for(int p=0; p<m_iNumPatches; p++)
-		{	mCalcPatchLocalShifts(p);
-		}
-		if(fErrZ < 1.0f) break;
-	}
-	//-----------------------------
-	for(int p=0; p<m_iNumPatches; p++)
-	{	int iOffset = p * m_iNumTilts;
-		for(int t=0; t<m_iNumTilts; t++)
-		{	m_pLocalParam->SetBad(t, p,
-			   m_pPatchShifts->m_pbBadShifts[iOffset+t]);
-		}
-	}
-	printf("\n");
+	float fChange = (float)(dSumTop / (dSumB2 + 1e-30));
+	m_pPatchTargets->AddDeltaZ(iPatch, fChange, m_pFullParam);
+	return (float)fabs(fChange);	
 }
 
 void CFitPatchShifts::mCalcPatchLocalShifts(int iPatch)
 {
-	float fX = 0.0f, fU = 0.0f, fV = 0.0f, fSu = 0, fSv = 0;
-	float afPatCent[3] = {0.0f}, afGlobalShift[2] = {0.0f};
-	m_pPatchShifts->GetRotCenter(iPatch, afPatCent);
-	//-----------------
+	float afUV[2] = {0.0f}, afGlobalShift[2] = {0.0f};
 	for(int t=0; t<m_iNumTilts; t++)
-	{	fX = afPatCent[0] * m_pfCosTilts[t] 
-		   - afPatCent[2] * m_pfSinTilts[t];
-		fU = fX * m_pfCosRots[t] - afPatCent[1] * m_pfSinRots[t];
-		fV = fX * m_pfSinRots[t] + afPatCent[1] * m_pfCosRots[t];
-		//----------------
-		int i = iPatch * m_iNumTilts + t;
-		int j = t * m_iNumPatches + iPatch;
-		m_pLocalParam->SetCoordXY(t, iPatch, fU, fV);
+	{	int i = iPatch * m_iNumTilts + t;
+		m_pPatchTargets->Project(iPatch, t, m_pFullParam, afUV);
+		m_pLocalParam->SetCoordXY(t, iPatch, afUV[0], afUV[1]);
 		//----------------
 		m_pFullParam->GetShift(t, afGlobalShift);
-		fSu = m_pfMeasuredUs[i] - afGlobalShift[0] - fU;
-		fSv = m_pfMeasuredVs[i] - afGlobalShift[1] - fV;
+		float fSu = m_pfMeasuredUs[i] - afGlobalShift[0] - afUV[0];
+		float fSv = m_pfMeasuredVs[i] - afGlobalShift[1] - afUV[1];
 		m_pLocalParam->SetShift(t, iPatch, fSu, fSv);
+	}
+}
+
+void CFitPatchShifts::mSetResults(void)
+{
+	bool* pbBadShifts = m_pPatchShifts->m_pbBadShifts;
+	float afShift[2] = {0.0f};
+	for(int p=0; p<m_iNumPatches; p++)
+	{	CPatchTarget* pTarget = m_pPatchTargets->GetTarget(p);
+		double dSum2 = 0.0;
+		int iGoods = 0;
+		for(int t=0; t<m_iNumTilts; t++)
+		{	bool bBad = pbBadShifts[p * m_iNumTilts + t];
+			m_pLocalParam->SetBad(t, p, bBad);
+			if(bBad) continue;
+			//---------------
+			m_pLocalParam->GetShift(t, p, afShift);
+			dSum2 += afShift[0] * afShift[0] + afShift[1] * afShift[1];
+			iGoods += 1;
+		}
+		pTarget->m_iNumBads = m_iNumTilts - iGoods;
+		pTarget->m_fRms = (iGoods == 0) ? 0.0f 
+		   : (float)sqrt(dSum2 / iGoods);
 	}
 }
 
@@ -285,6 +213,7 @@ void CFitPatchShifts::mScreenPatchLocalShifts(int iPatch)
                 dStd += (pfShiftS[t] * pfShiftS[t]);
                 iCount += 1;
         }
+        if(iCount == 0) iCount = 1;
         dMean /= iCount;
         dStd = dStd / iCount - dMean * dMean;
         if(dStd < 0) dStd = 0;

@@ -250,10 +250,10 @@ SRCS = ./MaUtil/CParseArgs.cpp \
 	./AreTomo/FeatAlign/CGenVolume.cpp \
 	./AreTomo/FeatAlign/CDetectFeatures3D.cpp \
 	./AreTomo/FeatAlign/CSaveFeatures.cpp \
+	./AreTomo/FeatAlign/CSelectTargets.cpp \
 	./AreTomo/FeatAlign/CTiltPrior.cpp \
 	./AreTomo/FeatAlign/CRefineTilts.cpp \
 	./AreTomo/FeatAlign/CFeatAlignMain.cpp \
-	./AreTomo/PatchAlign/CDetectFeatures.cpp \
 	./AreTomo/PatchAlign/CFitPatchShifts.cpp \
 	./AreTomo/PatchAlign/CLocalAlign.cpp \
 	./AreTomo/PatchAlign/CPatchTargets.cpp \

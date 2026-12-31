@@ -38,14 +38,22 @@ void CFeatGeom::VoxToCent(float* pfVox, float* pfCent)
 	}
 }
 
+void CFeatGeom::Project
+(	float* pfCent, 
+	float fTilt, 
+	float fTiltAxis, 
+	float* pfUV
+)
+{	float fRad = fTilt * s_fD2R;
+	float afXY[2] = {0.0f};
+	afXY[0] = pfCent[0] * (float)cos(fRad) + pfCent[2] * (float)sin(fRad);
+	afXY[1] = pfCent[1];
+	MAM::CAlignParam::RotShift(afXY, fTiltAxis, pfUV);
+}
+
 void CFeatGeom::CentToRaw(float* pfCent, float* pfRaw)
 {
-	float fTilt = m_fRefTilt * s_fD2R;
-	float afUV[2] = {0.0f};
-	afUV[0] = pfCent[0] * (float)cos(fTilt) + pfCent[2] * (float)sin(fTilt);
-	afUV[1] = pfCent[1];
-	//-----------------
-	MAM::CAlignParam::RotShift(afUV, m_fTiltAxis, pfRaw);
+	CFeatGeom::Project(pfCent, m_fRefTilt, m_fTiltAxis, pfRaw);
 	pfRaw[0] += (m_afRefShift[0] + m_aiRawSize[0] * 0.5f);
 	pfRaw[1] += (m_afRefShift[1] + m_aiRawSize[1] * 0.5f);
 }

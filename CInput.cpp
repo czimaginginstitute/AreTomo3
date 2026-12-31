@@ -97,6 +97,13 @@ void CInput::ShowTags(void)
 	   m_acOutDirTag, m_acSerialTag);
 	//-----------------
 	printf("%-15s\n"
+	   "  1. Path to an existing folder where intermediate files are\n"
+	   "     saved for review: *_Thick*, *_Feat3D*, *_TiltRefine.csv,\n"
+	   "     and *_Patch3D.csv.\n"
+	   "  2. These files are not saved if it is not given.\n\n",
+	   m_acTmpDirTag);
+	//-----------------
+	printf("%-15s\n"
 	   "  1. Pixel size in A of input stack in angstrom.\n\n",
 	   m_acPixSizeTag);
 	//-----------------
@@ -229,9 +236,25 @@ void CInput::Parse(int argc, char* argv[])
 	//-----------------
 	mExtractInDir();
 	mAddEndSlash(m_acOutDir);
-	mAddEndSlash(m_acLogDir);
-	mAddEndSlash(m_acTmpDir);
+	//-----------------------------------------------
+	// Must stay empty if not given. It would otherwise
+	// be the root directory.
+	//-----------------------------------------------
+	if(strlen(m_acLogDir) > 0) mAddEndSlash(m_acLogDir);
+	if(strlen(m_acTmpDir) > 0) mAddEndSlash(m_acTmpDir);
 	mPrint();
+}
+
+bool CInput::GenTmpFile
+(	const char* pcMain, 
+	const char* pcSuffix, 
+	char* pcFile
+)
+{	if(strlen(m_acTmpDir) == 0) return false;
+	strcpy(pcFile, m_acTmpDir);
+	strcat(pcFile, pcMain);
+	strcat(pcFile, pcSuffix);
+	return true;
 }
 
 void CInput::mPrint(void)

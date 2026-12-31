@@ -520,19 +520,25 @@ void CAreTomoMain::mRotAlign(void)
 
 //--------------------------------------------------------------------
 // 1. Detect 3D features in the volume reconstructed from the globally
-//    aligned tilt series. This is enabled by -RefineTilt.
-// 2. When the tilt angles are refined based on these features, the
+//    aligned tilt series. This is enabled by -RefineTilt or -AtPatch.
+// 2. The patch alignment chooses its targets from all features.
+// 3. When the tilt angles are refined based on these features, the
 //    projection alignment is repeated with the new angles.
 //--------------------------------------------------------------------
 void CAreTomoMain::mFeatAlign(void)
 {
 	CAtInput* pInput = CAtInput::GetInstance();
-	if(pInput->m_iRefineTilt <= 0) return;
+	MAP::CPatchTargets* pPatchTgts =
+	   MAP::CPatchTargets::GetInstance(m_iNthGpu);
+	pPatchTgts->Clean(); // targets of the last tilt series
+	if(pInput->m_iRefineTilt <= 0 && pInput->GetNumPatches() < 4) return;
 	//---------------------------
 	MD::CTimeStamp* pTimeStamp = MD::CTimeStamp::GetInstance(m_iNthGpu);
 	pTimeStamp->Record("TomoAlignFeat3D:Start");
 	FeatAlign::CFeatAlignMain featAlignMain;
 	bool bNewTilts = featAlignMain.DoIt(m_iNthGpu);
+	pPatchTgts->SetFeatures(featAlignMain.m_aFeatures,
+	   featAlignMain.m_fSampleZ);
 	pTimeStamp->Record("TomoAlignFeat3D:End");
 	if(bNewTilts) mProjAlign();
 }
@@ -544,8 +550,19 @@ void CAreTomoMain::mPatchAlign(void)
 	//---------------------------
 	MAP::CPatchTargets* pPatchTgts = 
      	   MAP::CPatchTargets::GetInstance(m_iNthGpu);
-	pPatchTgts->Detect();
-	if(pPatchTgts->m_iNumTgts < 4) return;
+	pPatchTgts->Select();
+	//-----------------------------------------------
+	// Use global alignment only. No local shifts are
+	// saved or corrected if there are no patches.
+	//-----------------------------------------------
+	if(pPatchTgts->m_iNumTgts < 4)
+	{	printf("Warning (GPU %d): only %d 3D targets for patch "
+		   "alignment, at least 4 needed. Local alignment is "
+		   "skipped.\n\n", m_iNthGpu, pPatchTgts->m_iNumTgts);
+		MAM::CLocalAlignParam* pLocalParam = sGetLocalParam(m_iNthGpu);
+		pLocalParam->Setup(sGetTiltSeries(m_iNthGpu, 0)->m_aiStkSize[2], 0);
+		return;
+	}
 	//-----------------
 	MD::CTimeStamp* pTimeStamp = MD::CTimeStamp::GetInstance(m_iNthGpu);
 	pTimeStamp->Record("TomoAlignPatch:Start");

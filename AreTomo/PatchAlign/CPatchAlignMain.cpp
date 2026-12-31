@@ -8,7 +8,6 @@
 
 using namespace McAreTomo::AreTomo::PatchAlign;
 
-static float s_fD2R = 0.0174533f;
 CPatchAlignMain* CPatchAlignMain::m_pInstances = 0L;
 int CPatchAlignMain::m_iNumGpus = 0;
 
@@ -22,7 +21,6 @@ void CPatchAlignMain::CreateInstances(int iNumGpus)
 	}
 	m_iNumGpus = iNumGpus;
 	//-----------------
-	CDetectFeatures::CreateInstances(iNumGpus);
 	CPatchTargets::CreateInstances(iNumGpus);
 }
 
@@ -33,7 +31,6 @@ void CPatchAlignMain::DeleteInstances(void)
 	m_pInstances = 0L;
 	m_iNumGpus = 0;
 	//-----------------
-	CDetectFeatures::DeleteInstances();
 	CPatchTargets::DeleteInstances();
 }
 
@@ -72,8 +69,9 @@ void CPatchAlignMain::DoIt(void)
 	}
 	//-----------------
 	CFitPatchShifts aFitPatchShifts;
-	aFitPatchShifts.Setup(m_pFullParam, pPatchTargets->m_iNumTgts);
+	aFitPatchShifts.Setup(m_pFullParam, pPatchTargets);
 	aFitPatchShifts.DoIt(m_pPatchShifts, m_pLocalParam);
+	pPatchTargets->SaveCsv();
 	//-----------------
 	delete m_pLocalAlign; 
 	m_pLocalAlign = 0L;
@@ -84,14 +82,19 @@ void CPatchAlignMain::mAlignStack(int iPatch)
 	CPatchTargets* pPatchTargets = CPatchTargets::GetInstance(m_iNthGpu);
 	int iLeft = pPatchTargets->m_iNumTgts - 1 - iPatch;
 	//------------------
-	int aiCent[2] = {0};
-	pPatchTargets->GetTarget(iPatch, aiCent);
-	//------------------
+	CPatchTarget* pTarget = pPatchTargets->GetTarget(iPatch);
+	//-----------------------------------------------
+	// GetCopy does not copy the reference frame. The
+	// projection matching must start from the same
+	// image as in the global alignment.
+	//-----------------------------------------------
 	MAM::CAlignParam* pAlignParam = m_pFullParam->GetCopy();
+	pAlignParam->m_iRefFrm = m_pFullParam->GetRefFrame();
 	//------------------
-	printf("Align patch at (%d, %d), %d patches left\n", aiCent[0],
-	   aiCent[1], iLeft);
-	m_pLocalAlign->DoIt(pAlignParam, aiCent);
+	printf("Align 3D target at (%.0f, %.0f, %.0f), %d targets left\n", 
+	   pTarget->m_afCent[0], pTarget->m_afCent[1], 
+	   pTarget->m_afCent[2], iLeft);
+	m_pLocalAlign->DoIt(pAlignParam, iPatch);
 	m_pPatchShifts->SetRawShift(iPatch, pAlignParam);
 	//-----------------
 	/*

@@ -194,15 +194,13 @@ void CAtInput::ShowTags(void)
 	//-----------------
 	printf("%-10s\n", m_acRefineTiltTag);
 	printf("   1. 0: default, disabled.\n"
-	   "   2. 1: detect high-contrast 3D features after global\n"
-	   "      alignment. The intermediate volume and the feature\n"
-	   "      coordinates are saved in the output directory with\n"
-	   "      _Feat3D in file names. Alignment is not changed.\n"
-	   "   3. 2: also refine tilt angles based on these features.\n"
-	   "      The result is saved in _TiltRefine.csv for review.\n"
-	   "      Alignment is not changed.\n"
-	   "   4. 3: same as 2, and the refined angles are used in the\n"
-	   "      alignment and reconstruction if they pass checks.\n\n");
+	   "   2. 1: refine tilt angles and global shifts based on high-\n"
+	   "      contrast 3D features detected after global alignment.\n"
+	   "      They are used in the alignment and reconstruction if\n"
+	   "      they pass checks.\n"
+	   "   3. The features and the results are saved in the folder\n"
+	   "      given by -TmpDir with _Feat3D and _TiltRefine in file\n"
+	   "      names.\n\n");
 	//-----------------
 	printf("%-10s\n", m_acOutXFTag);
 	printf("   1. When set by giving no-zero value, IMOD compatible\n"
@@ -351,6 +349,7 @@ void CAtInput::Parse(int argc, char* argv[])
 	aParseArgs.FindVals(m_acRefineTiltTag, aiRange);
 	if(aiRange[1] > 1) aiRange[1] = 1;
 	aParseArgs.GetVals(aiRange, &m_iRefineTilt);
+	if(m_iRefineTilt != 0) m_iRefineTilt = 1;
 	//-----------------
 	aParseArgs.FindVals(m_acIntpCorTag, aiRange);
 	if(aiRange[1] > 1) aiRange[1] = 1;

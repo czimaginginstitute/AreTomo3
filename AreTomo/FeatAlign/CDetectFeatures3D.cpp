@@ -413,7 +413,9 @@ void CDetectFeatures3D::mRemoveNeighbors(void)
 
 //--------------------------------------------------------------------
 // 1. Select from the high-contrast features first. The score limit
-//    is lowered step by step until there are enough features.
+//    is lowered step by step to fMinScore. All features are selected
+//    unless there are more than iMaxFeatures. CSelectTargets chooses
+//    the targets from them.
 // 2. m_aFeatures has been sorted in descending order of score.
 //--------------------------------------------------------------------
 void CDetectFeatures3D::mSelect(void)

@@ -19,6 +19,14 @@ public:
 	~CInput(void);
 	void ShowTags(void);
 	void Parse(int argc, char* argv[]);
+	//-----------------------------------------------
+	// Path of an intermediate file in -TmpDir. Return
+	// false if -TmpDir is not given. Such files should
+	// not be saved then. pcFile: 512 bytes or more.
+	//-----------------------------------------------
+	bool GenTmpFile
+	( const char* pcMain, const char* pcSuffix, char* pcFile
+	);
 	//-----------------
 	char m_acInPrefix[256];
 	char m_acInSuffix[256];

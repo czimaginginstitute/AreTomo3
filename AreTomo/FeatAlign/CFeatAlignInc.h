@@ -19,17 +19,21 @@ namespace FeatParam
 	const float fMinRes = 100.0f;  //60.0f;   // band-pass short period
 	const float fMaxRes = 1000.0f; //2000.0f; // band-pass long period
 	const float fMinScore = 1.5f;      // 1 is typical background
-	const float fBoxSize = 320.0f;     // feature box size
+	const float fBoxSize = 500.0f;     // feature box size
 	const float fEdgeMargin = 0.1f;    // min distance to x-y edges,
 	                                   // fraction of image size
 	const float fCentRadius = 80.0f;   // radius for centroid
-	const float fMinDist = 480.0f;     // min spacing among features
+	const float fMinDist = 320.0f;     // min spacing among features,
+	                                   // boxes can overlap
 	const float fGoodScore = 3.0f;     // selection starts from here and
 	const float fScoreStep = 0.25f;    // is lowered to fMinScore
 	const int iNumCellsX = 4;          // cells in selection
 	const int iNumCellsY = 4;
 	const int iNumLayers = 3;
-	const int iMaxFeatures = 100;
+	const int iMaxFeatures = 1000;     // safety limit
+	const float fMinSignif = 3.0f;     // min significance of sigma, see
+	                                   // CSelectTargets
+	const int iNumBackgrounds = 10;    // sets of random shifts
 	const int iMinFeatures = 10;       // fewer triggers a warning
 }
 
@@ -42,7 +46,7 @@ namespace RefineParam
 	const float fAngStep = 0.5f;
 	const float fMinGap = 0.1f;     // min degree between adjacent tilts
 	const float fMaxShift = 30.0f;  // limit of total shift in A
-	const float fBoxStep = 20.0f;   // max spacing of box samples in A
+	const float fBoxStep = 35.0f;   // max spacing of box samples in A
 	const int iMaxRounds = 6;
 	const float fTolerance = 0.1f;  // degree
 	const float fMinGain = 0.005f;  // min relative gain of the score
@@ -56,8 +60,8 @@ namespace RefineParam
 //       y axis is the tilt axis;
 //    c) raw: 0-based pixel in a raw tilt image.
 // 2. A centered point (x, y, z) is projected at tilt angle A to
-//    u = x * cos(A) + z * sin(A), v = y. Note that z here has the
-//    opposite sign of z in CFitPatchShifts and
+//    u = x * cos(A) + z * sin(A), v = y. PatchAlign uses the same
+//    sign. Note that z here has the opposite sign of z in
 //    CAlignParam::CalcZInducedShift.
 //-------------------------------------------------------------------
 class CFeatGeom
@@ -65,6 +69,15 @@ class CFeatGeom
 public:
 	CFeatGeom(void);
 	~CFeatGeom(void);
+	//-----------------------------------------------
+	// Project a centered point onto the image at fTilt.
+	// pfUV: unbinned pixel relative to the image center
+	// without the global shift. fTilt, fTiltAxis: degree
+	//-----------------------------------------------
+	static void Project
+	( float* pfCent, float fTilt, 
+	  float fTiltAxis, float* pfUV
+	);
 	void VoxToCent(float* pfVox, float* pfCent);
 	void CentToRaw(float* pfCent, float* pfRaw); // at reference tilt
 	bool bInRaw(float* pfRaw, float fMargin); // fraction of size
@@ -92,6 +105,8 @@ struct CFeature3D
 	float m_fScore;
 	float m_fDensity;  // mean in the box, negative if dark
 	float m_fIsotropy; // 0: straight edge, 1: same in all directions
+	float m_fSigma;    // std of density in the box, all tilts added
+	float m_fSignif;   // (m_fSigma - background) / std of background
 	int m_iCell;   // cell index in x-y grid
 	int m_iLayer;  // z layer index
 };
@@ -239,6 +254,8 @@ private:
 	float** m_ppfScores;
 };
 
+class CSelectTargets;
+
 class CSaveFeatures
 {
 public:
@@ -247,14 +264,16 @@ public:
 	void DoIt
 	( int iNthGpu, CFeatGeom* pGeom,
 	  std::vector<CFeature3D>& aFeatures,
+	  CSelectTargets* pSelect,
 	  float** ppfVol, float** ppfScores
 	);
 private:
-	void mGenFileName(const char* pcSuffix, char* pcFile);
+	bool mGenFileName(const char* pcSuffix, char* pcFile);
 	void mSaveVol(const char* pcSuffix, float** ppfVol);
 	void mSaveCsv(std::vector<CFeature3D>& aFeatures);
 	void mSavePoints(std::vector<CFeature3D>& aFeatures);
 	CFeatGeom* m_pGeom;
+	CSelectTargets* m_pSelect;
 	int m_iNthGpu;
 };
 
@@ -309,6 +328,42 @@ private:
 	float* m_gfSigmas;
 	MU::CCufft2D m_aForwardFFT;
 	MU::CCufft2D m_aInverseFFT;
+};
+
+//-------------------------------------------------------------------
+// Select the features whose sigma is significantly higher than the
+// background measured with randomly shifted tilt images.
+//-------------------------------------------------------------------
+class CSelectTargets
+{
+public:
+	CSelectTargets(void);
+	~CSelectTargets(void);
+	// On return aFeatures has the selected ones only, in descending
+	// order of significance.
+	void DoIt
+	( int iNthGpu, CFeatGeom* pGeom,
+	  std::vector<CFeature3D>& aFeatures,
+	  MD::CTiltSeries* pAlnSeries
+	);
+	// return false if GPU memory is insufficient
+	static bool SetupBoxes
+	( GTargetSigma* pGSigma, CFeatGeom* pGeom,
+	  std::vector<CFeature3D>& aFeatures,
+	  MD::CTiltSeries* pAlnSeries,
+	  int iMaxCands // see GTargetSigma::Setup
+	);
+	float m_fMean;  // background, 0 if not measured
+	float m_fStd;
+private:
+	void mCalcSigmas
+	( std::vector<float>& aShifts, std::vector<float>& aSigmas
+	);
+	void mCalcBackground(int iNumCands);
+	CFeatGeom* m_pGeom;
+	GTargetSigma m_aGSigma;
+	int m_iNthGpu;
+	int m_iNumTilts;
 };
 
 //-------------------------------------------------------------------
@@ -408,5 +463,8 @@ public:
 	CFeatAlignMain(void);
 	~CFeatAlignMain(void);
 	bool DoIt(int iNthGpu); // true if tilt angles are changed
+	std::vector<CFeature3D> m_aFeatures; // all, for patch alignment
+	std::vector<CFeature3D> m_aTargets;  // for refinement of tilt angles
+	float m_fSampleZ; // z center of sample, unbinned pixel, see CFeatGeom
 };
 }

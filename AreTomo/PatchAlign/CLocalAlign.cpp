@@ -10,7 +10,6 @@
 #include <stdio.h>
 
 using namespace McAreTomo::AreTomo::PatchAlign;
-static float s_fD2R = 0.0174533f;
 
 CLocalAlign::CLocalAlign(void)
 {
@@ -30,27 +29,22 @@ void CLocalAlign::Setup(int iNthGpu)
 	m_iNthGpu = iNthGpu;
 }
 
-void CLocalAlign::DoIt(MAM::CAlignParam* pAlignParam, int* piRoi)
+//--------------------------------------------------------------------
+// 1. pAlignParam: a copy of the global alignment. On return its shifts
+//    are the measured positions of the target in all tilt images,
+//    relative to the image centers.
+// 2. The measurement starts from the positions projected from the 3D
+//    coordinates of the target. The global shifts are included.
+//--------------------------------------------------------------------
+void CLocalAlign::DoIt(MAM::CAlignParam* pAlignParam, int iTgt)
 {	
-	pAlignParam->ResetShift();
-	MD::CTsPackage* pPkg = MD::CTsPackage::GetInstance(m_iNthGpu);
-	MD::CTiltSeries* pTiltSeries = pPkg->GetSeries(0);
-	int iZeroTilt = pAlignParam->GetFrameIdxFromTilt(0.0f);
-	//-----------------
-	float afS1[2] = {0.0f}, afS2[2] = {0.0f}, afS3[2] = {0.0f};
-	afS1[0] = piRoi[0] - pTiltSeries->m_aiStkSize[0] * 0.5f;
-	afS1[1] = piRoi[1] - pTiltSeries->m_aiStkSize[1] * 0.5f;
-	float fCosRef = (float)cos(pAlignParam->GetTilt(iZeroTilt) * s_fD2R);
-	for(int i=0; i<pTiltSeries->m_aiStkSize[2]; i++)
-	{	float fTilt = pAlignParam->GetTilt(i) * s_fD2R;
-		float fTiltAxis = pAlignParam->GetTiltAxis(i);
-		MAM::CAlignParam::RotShift(afS1, -fTiltAxis, afS2);
-		afS2[0] *= (float)(cos(fTilt) / fCosRef);
-		MAM::CAlignParam::RotShift(afS2, fTiltAxis, afS3);
-		pAlignParam->SetShift(i, afS3);
+	CPatchTargets* pPatchTargets = CPatchTargets::GetInstance(m_iNthGpu);
+	float afUV[2] = {0.0f};
+	for(int i=0; i<pAlignParam->m_iNumFrames; i++)
+	{	pPatchTargets->Project(iTgt, i, pAlignParam, afUV);
+		pAlignParam->AddShift(i, afUV);
 	}
 	//---------------------------
-	CAtInput* pAtInput = CAtInput::GetInstance();
 	ProjAlign::CParam* pParam = ProjAlign::CParam::GetInstance(m_iNthGpu);
 	pParam->m_fXcfSize = 1024.0f;
 	pParam->m_afMaskSize[0] = 0.8f;
@@ -59,6 +53,8 @@ void CLocalAlign::DoIt(MAM::CAlignParam* pAlignParam, int* piRoi)
 	m_pProjAlignMain->Set0(400.0f, m_iNthGpu);
 	m_pProjAlignMain->Set1(pParam);
 	m_pProjAlignMain->Set2(true);
+	//-----------------
+	// z of the target is included in the shifts.
 	//-----------------
 	pAlignParam->SetRotationCenterZ(0.0f);
 	float fLastErr = m_pProjAlignMain->DoIt(pAlignParam);

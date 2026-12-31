@@ -131,37 +131,15 @@ bool CRefineTilts::mSetup
 (	std::vector<CFeature3D>& aFeatures,
 	MD::CTiltSeries* pAlnSeries
 )
-{	std::vector<float> aTargets(m_iNumTargets * 3);
-	for(int i=0; i<m_iNumTargets; i++)
-	{	for(int k=0; k<3; k++)
-		{	aTargets[3 * i + k] = aFeatures[i].m_afCent[k] 
-			   / m_pGeom->m_afBinning[k];
-		}
-	}
-	//-----------------------------------------------
-	// Voxels between two samples in the boxes. The
-	// spacing suits the resolution of the band-pass.
-	//-----------------------------------------------
-	float fPixSize = m_pGeom->m_fVolPixSize;
-	int iStep = std::max((int)(RefineParam::fBoxStep / fPixSize), 1);
-	int iHalf = (int)(FeatParam::fBoxSize * 0.5f / fPixSize / iStep + 0.5f);
-	iHalf = std::max(iHalf, 3);
-	//-----------------
+{	float fPixSize = m_pGeom->m_fVolPixSize;
 	m_iAngs = 2 * (int)(RefineParam::fMaxCorr 
 	   / RefineParam::fAngStep + 0.5f) + 1;
 	m_iMaxShift = (int)(RefineParam::fMaxShift / fPixSize + 0.5f);
 	m_iMaxShift = std::max(m_iMaxShift, 1);
 	m_iShifts = 2 * m_iMaxShift + 1;
 	int iMaxCands = m_iAngs * m_iShifts * m_iShifts;
-	bool bOk = m_aGSigma.Setup(pAlnSeries->m_aiStkSize, aTargets.data(),
-	   m_iNumTargets, iHalf, iStep, iMaxCands);
-	if(!bOk) return false;
-	//-----------------
-	for(int t=0; t<m_iNumTilts; t++)
-	{	m_aGSigma.SetImage(t, (float*)pAlnSeries->GetFrame(t),
-		   FeatParam::fMinRes / fPixSize, FeatParam::fMaxRes / fPixSize);
-	}
-	return true;
+	return CSelectTargets::SetupBoxes(&m_aGSigma, m_pGeom, aFeatures,
+	   pAlnSeries, iMaxCands);
 }
 
 void CRefineTilts::mBuildBoxes(void)
@@ -438,14 +416,18 @@ bool CRefineTilts::mCheckResults(void)
 	   m_aPrior.m_fSmooth, m_aPrior.m_fRange, m_aPrior.m_fIndep, 
 	   m_fTrend * 10.0f);
 	//-----------------
-	if(fRms <= fHalfErr)
-	{	printf("  Warning: corrections are within their uncertainty.\n");
-	}
+	// The score increases also by fitting noise. The
+	// corrections must be larger than their uncertainty.
 	//-----------------
-	bool bAccept = (m_fGain >= RefineParam::fMinGain);
+	bool bGain = (m_fGain >= RefineParam::fMinGain);
+	bool bAccept = (bGain && fRms > fHalfErr);
 	if(bAccept) strcpy(m_acResult, "accepted");
-	else sprintf(m_acResult, "rejected, score gain is below %.2f%%",
-	   RefineParam::fMinGain * 100.0f);
+	else if(!bGain)
+	{	sprintf(m_acResult, "rejected, score gain is below %.2f%%",
+		   RefineParam::fMinGain * 100.0f);
+	}
+	else sprintf(m_acResult, "rejected, rms correction %.2f is not "
+	   "larger than its uncertainty %.2f", fRms, fHalfErr);
 	printf("  corrections are %s\n\n", m_acResult);
 	return bAccept;
 }
@@ -453,21 +435,19 @@ bool CRefineTilts::mCheckResults(void)
 void CRefineTilts::mSaveCsv(void)
 {
 	CInput* pInput = CInput::GetInstance();
-	CAtInput* pAtInput = CAtInput::GetInstance();
 	MD::CTsPackage* pTsPkg = MD::CTsPackage::GetInstance(m_iNthGpu);
 	char acFile[512] = {'\0'};
-	strcpy(acFile, pInput->m_acOutDir);
-	strcat(acFile, pTsPkg->m_acMrcMain);
-	strcat(acFile, "_TiltRefine.csv");
+	bool bSave = pInput->GenTmpFile(pTsPkg->m_acMrcMain, 
+	   "_TiltRefine.csv", acFile);
+	if(!bSave) return; // -TmpDir is not given
 	FILE* pFile = fopen(acFile, "wt");
 	if(pFile == 0L)
 	{	printf("Warning: unable to open %s\n\n", acFile);
 		return;
 	}
 	//-----------------
-	bool bApplied = m_bGood && pAtInput->m_iRefineTilt > 2;
 	fprintf(pFile, "# Result = %s\n", m_acResult);
-	fprintf(pFile, "# Applied = %d\n", bApplied ? 1 : 0);
+	fprintf(pFile, "# Applied = %d\n", m_bGood ? 1 : 0);
 	fprintf(pFile, "# NumFeatures = %d\n", m_iNumTargets);
 	fprintf(pFile, "# Rounds = %d\n", m_iRounds);
 	fprintf(pFile, "# Score = %.3f %.3f (sum of sigmas, before and "

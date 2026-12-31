@@ -138,12 +138,18 @@ public:
 	void Clean(void);
 	void Setup(int* piImgSize, int iVolZ, int iNthGpu);
 	void SetupXcf(float fPower, float fBFactor);
+	//-----------------------------------------------
+	// true: correlate only the area at the image center
+	// given by CParam::m_afMaskSize.
+	//-----------------------------------------------
+	void SetLocal(bool bLocal) { m_bLocal = bLocal; }
 	void DoIt(float* pfRef, float* pfImg, float fTilt);
 	void GetShift(float* pfShift);
 	float m_afShift[2];
 private:
 	void mGetCentral(float* pfImg, float* gfPadImg);
-	void mNormalize(float* gfPadImg);
+	void mNormalize(float* pfImg, float* gfPadImg);
+	float mCalcMaskedMean(float* pfImg, float* pfCent, float* pfSize);
 	void mCorrelate(void);
 	//--------------------
 	int m_aiImgSize[2];
@@ -162,6 +168,7 @@ private:
 	float* m_gfPadImg;
 	float* m_gfPadBuf;
 	//-----------------
+	bool m_bLocal;
 	int m_iNthGpu;
 };
 

@@ -173,6 +173,7 @@ float CProjAlignMain::mMeasure(int iProj)
 	float afShift[2] = {0.0f};
 	float* pfProj = (float*)m_pBinSeries->GetFrame(iProj);
 	m_centralXcf.SetupXcf(0.5f, m_fBFactor);
+	m_centralXcf.SetLocal(m_bLocal);
 	m_centralXcf.DoIt(m_pfReproj, pfProj, fTilt);
         m_centralXcf.GetShift(afShift);
         afShift[0] *= m_afBinning[0];

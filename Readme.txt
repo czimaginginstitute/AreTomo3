@@ -841,13 +841,12 @@ AreTomo3 2.3.9 [12-21-2026]
 1. Changes:
    1) Added AreTomo/FeatAlign that detects high-contrast 3D features after the
       global alignment and before the patch alignment. It is enabled by
-      -RefineTilt 1 and disabled by default. The binned volume, the score
+      -RefineTilt 1 (or -AtPatch, see 3) and disabled by default. The binned volume, the score
       volume, and the feature coordinates are saved in the output directory
       as *_Feat3D.mrc, *_Feat3D_Score.mrc, *_Feat3D.csv, and *_Feat3D.txt
       (input of IMOD point2model). This is for reviewing the features only.
-      The alignment is not changed. Up to 100 features are selected evenly
-      across the field of view and the thickness. The score measures how well
-      the dark structure in a 320 A box defines its position in both x and
+      The alignment is not changed. The score measures how well
+      the dark structure in a 500 A box defines its position in both x and
       y. It does not depend on the size or shape of particles, and is low on
       straight edges and membranes. The volume is reconstructed by SART at
       15 A to have positive voxels.
@@ -857,5 +856,42 @@ AreTomo3 2.3.9 [12-21-2026]
       covariance plus an independent part for each tilt image. The result is
       saved in *_TiltRefine.csv and the alignment is not changed.
       -RefineTilt 3 also applies the refined angles if the sum increases
-      by at least 0.5%. Corrections are limited to +/-3 degrees and shifts
+      by at least 0.5% and the rms correction is larger than its uncertainty
+      (HalfError in *_TiltRefine.csv). Corrections are limited to +/-3 degrees and shifts
       to +/-30 A. The order of the tilt angles is kept.
+
+AreTomo3 2.4.0 [12-27-2026]
+---------------------------
+1. Changes:
+   1) The patch alignment uses 3D features as targets instead of 2D features
+      detected in the reference tilt image. -AtPatch hence also enables the
+      3D detection. For each patch a dense feature inside the patch is selected
+      from all detected features. If there is none, the patch center in the
+      middle of the sample is used, so that the targets cover the entire
+      image. The target is projected to each tilt image based on the global
+      alignment. The difference from the position measured by projection
+      matching is the local shift. The matching may follow the sample at a
+      different z than the target. The difference dZ is fitted for each target.
+      Since the reference image is fixed, x is corrected by -dZ * tan(refTilt).
+      The shifts induced by both are excluded from the local shifts. The
+      targets and corrections are saved in
+      *_Patch3D.csv. The local alignment is skipped when there are fewer than
+      4 patches. PatchAlign/CDetectFeatures.cpp has been removed.
+   2) ProjAlign/CCentralXcf: the mask size (CParam::m_afMaskSize) was not used.
+      It is now used in the local alignment only.
+   3) Local alignment starts from the same reference image as the global
+      alignment instead of the image closest to 0 degree.
+   4) FeatAlign: the number of targets in the refinement of tilt angles
+      depends on the sample. All 3D features are used whose sigma (standard deviation of the 3D density in the box)
+      is at least 3 std above the background. The background is the sigma of
+      the same boxes after each tilt image is shifted randomly. The spacing of
+      features is reduced from 480 to 320 A. *_Feat3D.csv lists the selected
+      features with their Sigma and Signif.
+   5) -RefineTilt takes 0 or 1 only. 0 (default) disables the refinement of
+      tilt angles, 1 enables it and is the same as 3 before. The angles and
+      shifts are applied if they pass the checks. Any other value is taken
+      as 1.
+   6) Intermediate files (*_Feat3D*, *_TiltRefine.csv, and *_Patch3D.csv) are
+      saved in the folder given by -TmpDir instead of the output folder. They
+      are not saved if -TmpDir is not given.
+   7) Bug fix: -TmpDir was set to the root directory when it was not given.
